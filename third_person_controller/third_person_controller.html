@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Third-person controller with shotgun</title>
+<style>
+  :root { --panel: rgba(24, 28, 35, 0.84); --text: #eef1f5; --dim: #aeb7c4; --accent: #ffa255; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #cbd4df; color: var(--text);
+    font: 13px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none;
+  }
+  canvas { display: block; touch-action: none; cursor: grab; outline: none; }
+  canvas:active { cursor: grabbing; }
+  .card { position: fixed; background: var(--panel); border-radius: 8px; padding: 8px 12px; }
+  #help { top: 12px; left: 12px; max-width: calc(100% - 24px); }
+  #help table { border-collapse: collapse; }
+  #help th, #help td { padding: 0 14px 0 0; text-align: left; vertical-align: top; }
+  #help tr > :last-child { padding-right: 0; }
+  #help th { color: var(--accent); font-weight: 600; }
+  #help thead th { color: var(--dim); font-weight: 400; }
+  #pad-state { width: 0; min-width: 100%; margin-top: 4px; color: var(--dim); }
+  #status { left: 12px; bottom: 12px; font-variant-numeric: tabular-nums; }
+  #export { top: 12px; right: 12px; z-index: 1; border: 0; color: var(--text); font: inherit; cursor: pointer; }
+  #export:hover, #export:focus-visible { outline: 2px solid var(--accent); }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: #1c2027; }
+  #help { max-height: calc(100% - 24px); overflow: auto; font-size: 12px; line-height: 1.5; }
+  #hud { right: 12px; bottom: 12px; min-width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+  #ammo-count { font-size: 26px; line-height: 1.15; font-weight: 600; }
+  #ammo-reserve { margin-left: 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
+  #shells { display: flex; justify-content: flex-end; gap: 3px; margin: 2px 0 3px; }
+  #shells i { width: 6px; height: 15px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
+  #shells i:first-child { margin-right: 7px; }
+  #shells i.on { background: #d9503c; box-shadow: inset 0 3px 0 #d6ab52; }
+  #weapon-state { color: var(--dim); }
+  #weapon-state.warn { color: var(--accent); }
+  #hint { left: 50%; bottom: 12px; transform: translateX(-50%); max-width: min(520px, calc(100% - 560px)); text-align: center; color: var(--dim); }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); --r: 20px;
+    transform: translate(-50%, -50%); border: 2px solid rgba(24, 28, 35, 0.7); border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); pointer-events: none;
+  }
+  #crosshair::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px;
+    border-radius: 50%; background: rgba(24, 28, 35, 0.85); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  }
+  @media (max-width: 900px) { #hint { max-width: calc(100% - 340px); } }
+  @media (max-width: 640px) {
+    #export { top: auto; bottom: 12px; }
+    #hud { bottom: 56px; }
+    #hint { left: 12px; right: 12px; bottom: 156px; max-width: none; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div id="loading">Loading…</div>
+<div id="help" class="card">
+  <table>
+    <thead><tr><th></th><th>Keyboard, mouse</th><th>Controller</th></tr></thead>
+    <tbody>
+      <tr><th>Move</th><td>WASD / arrows</td><td>Left stick</td></tr>
+      <tr><th>Look</th><td>Mouse (click to capture)</td><td>Right stick</td></tr>
+      <tr><th>Aim</th><td>Right mouse (hold)</td><td>LT (hold)</td></tr>
+      <tr><th>Fire</th><td>Left mouse, or F</td><td>RT</td></tr>
+      <tr><th>Reload</th><td>R</td><td>X / □</td></tr>
+      <tr><th>Draw, sling</th><td>Q</td><td>Y / △</td></tr>
+      <tr><th>Look down sights</th><td>V while aiming</td><td>Click right stick while aiming</td></tr>
+      <tr><th>Jump</th><td>Space</td><td>A / ✕</td></tr>
+      <tr><th>Crouch</th><td>C (hold)</td><td>B / ○ (toggle)</td></tr>
+      <tr><th>Sprint</th><td>Shift</td><td>LB, or click left stick</td></tr>
+      <tr><th>Zoom</th><td>Wheel</td><td>D-pad up / down</td></tr>
+      <tr><th>Camera behind</th><td>—</td><td>Click right stick</td></tr>
+      <tr><th>Respawn</th><td>T</td><td>View / Share</td></tr>
+      <tr><th>Mute, hide this</th><td>M, H</td><td>Menu / Options hides this</td></tr>
+    </tbody>
+  </table>
+  <div id="pad-state">Controller: press any button to connect</div>
+</div>
+<div id="status" class="card"></div>
+<div id="hud" class="card">
+  <div><span id="ammo-count">6+1</span><span id="ammo-reserve">/ 32</span></div>
+  <div id="shells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="weapon-state">Ready</div>
+</div>
+<div id="hint" class="card" hidden></div>
+<div id="crosshair" hidden></div>
+<button id="export" class="card" type="button">Download model (.glb)</button>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+<script>
+  // If Three.js can't be fetched the script below never runs, so say why.
+  setTimeout(() => {
+    const el = document.getElementById('loading');
+    if (el) el.textContent = 'Still loading. This needs an internet connection (for Three.js) and a browser with WebGL.';
+  }, 8000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const { clamp, damp, lerp } = THREE.MathUtils;
+
+// ─── 1. Settings ─────────────────────────────────────────────────────────────
+const CONFIG = {
+  walkSpeed: 1.6,           // m/s, a part-tilted stick: the legs switch to a walk
+  jogSpeed: 3.6,            // m/s
+  sprintSpeed: 6.5,
+  crouchSpeed: 1.8,
+  groundAcceleration: 30,   // m/s²
+  airAcceleration: 10,
+  turnRate: 14,             // how quickly the character turns to face its direction
+  jumpHeight: 1.25,         // metres, with Space held
+  gravity: 25,              // m/s², heavier than real for a snappy jump
+  jumpCutGravity: 2.2,      // gravity multiplier once Space is released early
+  maxFallSpeed: 30,
+  coyoteTime: 0.12,         // seconds you can still jump after leaving an edge
+  jumpBufferTime: 0.12,     // seconds an early jump press is remembered
+  radius: 0.3,              // half-width of the collision box
+  standHeight: 1.8,
+  crouchHeight: 1.32,
+  crouchToggle: false,      // true: press C to crouch, press again to stand
+  mouseSensitivity: 0.0028,
+  cameraDistance: 4.5,
+  invertY: false,           // flips vertical look, mouse and stick
+  stickDeadZone: 0.15,      // raise this if your controller drifts
+  stickYawSpeed: 3.2,       // radians per second at full tilt
+  stickPitchSpeed: 2.2,
+  rumble: true,             // short buzz on landing and when firing
+  aimSensitivity: 0.55,     // look speed multiplier while aiming down the sights
+  fireBuffer: 0.3,          // seconds an early trigger pull is remembered
+  tubeSize: 6,              // shells in the magazine tube (plus one in the chamber)
+  startReserve: 32,         // spare shells
+  pellets: 9,               // per shot
+  spreadHip: 0.07,          // radians, half-angle of the pellet cone
+  spreadAim: 0.04,
+  combatTime: 2.5,          // seconds the gun stays raised after firing
+  aimSpeed: 1.8,            // m/s while aiming down the sights
+  aimCrouchSpeed: 1.2,
+  combatSpeed: 3.0,         // gun raised at the hip, and while reloading
+};
+
+// ─── 2. Scene and platform ───────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.prepend(renderer.domElement);
+
+const SKY = 0xcbd4df;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 25, 75);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x70737a, 2.0));
+const sun = new THREE.DirectionalLight(0xfff6ea, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+const SUN_OFFSET = new THREE.Vector3(4, 10, 6);
+
+// Everything solid is an axis-aligned box, and the controller collides with all of them.
+// x/z are the centre of the box and y is its underside.
+const colliders = [], colliderMeshes = [];
+function addBox({ x = 0, y = 0, z = 0, width = 1, height = 1, depth = 1, material }) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, depth),
+    material ?? new THREE.MeshStandardMaterial({ color: 0x777b82, roughness: 0.9 }));
+  mesh.position.set(x, y + height / 2, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+  colliders.push(new THREE.Box3().setFromObject(mesh));
+  colliderMeshes.push(mesh);
+  return mesh;
+}
+
+// The flat grey platform, with a faint 1 m grid so movement is easy to read.
+const tile = document.createElement('canvas');
+tile.width = tile.height = 128;
+const pen = tile.getContext('2d');
+pen.fillStyle = '#8b8e93';
+pen.fillRect(0, 0, 128, 128);
+pen.strokeStyle = '#797c82';
+pen.lineWidth = 3;
+pen.strokeRect(0, 0, 128, 128);
+const grid = new THREE.CanvasTexture(tile);
+grid.wrapS = grid.wrapT = THREE.RepeatWrapping;
+grid.repeat.set(40, 40);
+grid.colorSpace = THREE.SRGBColorSpace;
+grid.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+const edge = new THREE.MeshStandardMaterial({ color: 0x64676d, roughness: 0.95 });
+const surface = new THREE.MeshStandardMaterial({ map: grid, roughness: 0.95 });
+addBox({ y: -1, width: 40, height: 1, depth: 40, material: [edge, edge, surface, edge, edge, edge] })
+  .castShadow = false;
+
+
+// Three practice targets to shoot at. They flash when hit.
+const targets = [];
+{
+  const ring = document.createElement('canvas');
+  ring.width = ring.height = 128;
+  const c = ring.getContext('2d');
+  c.fillStyle = '#e9e4da';
+  c.fillRect(0, 0, 128, 128);
+  [[56, '#c8412f'], [38, '#e9e4da'], [22, '#c8412f'], [8, '#e9e4da']].forEach(([r, color]) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(64, 64, r, 0, Math.PI * 2);
+    c.fill();
+  });
+  const face = new THREE.CanvasTexture(ring);
+  face.colorSpace = THREE.SRGBColorSpace;
+  for (const [x, z] of [[-3.5, -11], [0, -14], [3.5, -11]]) {
+    const materials = [0, 1, 2, 3, 4, 5].map(i => new THREE.MeshStandardMaterial(
+      i === 4 ? { map: face, roughness: 0.8 } : { color: 0x6b4a2f, roughness: 0.85 }));
+    const post = addBox({ x, z: z - 0.1, y: 0, width: 0.1, height: 0.9, depth: 0.1, material: materials[0] });
+    const board = addBox({ x, z, y: 0.9, width: 1.1, height: 1.1, depth: 0.08, material: materials });
+    board.userData.faceMaterial = materials[4];
+    board.userData.flash = 0;
+    targets.push(board);
+  }
+}
+// ─── 3. Character and shotgun models ─────────────────────────────────────────
+// A 1.8 m jointed figure facing +Z with a pump shotgun. Both are skinned meshes on one
+// named skeleton, so the exported clips move the gun, its pump and the loose shell too.
+const GUN_REST = new THREE.Vector3(-0.09, 1.21, 0.13);   // the grip, in the bind pose
+
+function createCharacter() {
+  const bones = [];
+  const bone = (name, parent, x, y, z = 0) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    b.position.set(x, y, z);
+    parent?.add(b);
+    bones.push(b);
+    return b;
+  };
+
+  const root = bone('Root', null, 0, 0);
+  const hips = bone('Hips', root, 0, 0.93);
+  const spine = bone('Spine', hips, 0, 0.09);
+  const chest = bone('Chest', spine, 0, 0.17);
+  const neck = bone('Neck', chest, 0, 0.30);
+  bone('Head', neck, 0, 0.07);
+  for (const [s, x] of [['L', 1], ['R', -1]]) {
+    const upperArm = bone(`UpperArm_${s}`, chest, 0.235 * x, 0.22);
+    const lowerArm = bone(`LowerArm_${s}`, upperArm, 0, -0.29);
+    const hand = bone(`Hand_${s}`, lowerArm, 0, -0.27);
+    if (s === 'L') bone('ShellProp', hand, -0.035, -0.055);    // shell between the fingers
+    const upperLeg = bone(`UpperLeg_${s}`, hips, 0.105 * x, -0.03);
+    const lowerLeg = bone(`LowerLeg_${s}`, upperLeg, 0, -0.42);
+    bone(`Foot_${s}`, lowerLeg, 0, -0.41);
+  }
+  const weapon = bone('Weapon', chest, GUN_REST.x, GUN_REST.y - 1.19, GUN_REST.z);
+  bone('Pump', weapon, 0, 0);
+
+  const paint = (name, color, roughness, metalness = 0, extra = {}) =>
+    new THREE.MeshStandardMaterial({ name, color, roughness, metalness, ...extra });
+  const shell = paint('Shell', 0xf28a35, 0.5, 0.05);
+  const joint = paint('Joint', 0x474f5e, 0.55, 0.15);
+  const glow = paint('Glow', 0x8ff0ff, 0.3, 0, { emissive: 0x2fbfe2 });
+  const metal = paint('Gunmetal', 0x3b424c, 0.4, 0.45);
+  const wood = paint('Walnut', 0x7a4520, 0.55);
+  const rubber = paint('Rubber', 0x1d1f23, 0.85);
+  const brass = paint('Brass', 0xd6ab52, 0.35, 0.55);
+  const hull = paint('Hull', 0xc23b2e, 0.55);
+
+  // Each piece is placed in model space and follows exactly one bone.
+  const bodyKit = new Map(), gunKit = new Map();
+  const put = (kit, material, boneName, geometry) => {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    g.deleteAttribute('uv');
+    const count = g.attributes.position.count;
+    const index = bones.findIndex(b => b.name === boneName);
+    const skinIndex = new Uint16Array(count * 4);
+    const skinWeight = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      skinIndex[i * 4] = index;
+      skinWeight[i * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
+    if (!kit.has(material)) kit.set(material, []);
+    kit.get(material).push(g);
+  };
+  const add = (material, boneName, geometry) => put(bodyKit, material, boneName, geometry);
+  const box = (w, h, d, r, x, y, z = 0) => new RoundedBoxGeometry(w, h, d, 3, r).translate(x, y, z);
+  const ball = (r, x, y) => new THREE.SphereGeometry(r, 20, 14).translate(x, y, 0);
+  const oval = (rx, ry, rz, ...part) => new THREE.SphereGeometry(1, 32, 20, ...part).scale(rx, ry, rz);
+  // A tapered limb with rounded ends, running from height `top` down to `bottom`.
+  const limb = (rTop, rBottom, top, bottom, x) => {
+    const profile = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = -Math.PI / 2 + (i / 8) * Math.PI / 2;
+      profile.push(new THREE.Vector2(rBottom * Math.cos(a), bottom + rBottom * Math.sin(a)));
+    }
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI / 2;
+      profile.push(new THREE.Vector2(rTop * Math.cos(a), top + rTop * Math.sin(a)));
+    }
+    return new THREE.LatheGeometry(profile, 20).translate(x, 0, 0);
+  };
+
+  // Torso
+  add(joint, 'Hips', box(0.29, 0.16, 0.19, 0.07, 0, 0.925));
+  add(joint, 'Spine', box(0.22, 0.21, 0.15, 0.07, 0, 1.095));
+  const ribs = box(0.38, 0.31, 0.22, 0.1, 0, 0);
+  const p = ribs.attributes.position;
+  for (let i = 0; i < p.count; i++) {                       // broader shoulders than waist
+    p.setX(i, p.getX(i) * THREE.MathUtils.mapLinear(p.getY(i), -0.155, 0.155, 0.8, 1.04));
+  }
+  add(shell, 'Chest', ribs.translate(0, 1.32, 0));
+  add(glow, 'Chest', box(0.05, 0.05, 0.02, 0.009, 0, 1.36, 0.106));
+  add(joint, 'Chest', box(0.22, 0.24, 0.09, 0.035, 0, 1.31, -0.12));    // backpack
+  add(glow, 'Chest', box(0.11, 0.022, 0.012, 0.005, 0, 1.37, -0.167));
+
+  // Shell pouch on the left hip, where reloads come from
+  add(joint, 'Hips', box(0.065, 0.09, 0.125, 0.016, 0.178, 0.915, 0.02));
+  for (const z of [-0.016, 0.02, 0.056]) {
+    add(hull, 'Hips', new THREE.CylinderGeometry(0.0125, 0.0125, 0.04, 12).translate(0.182, 0.972, z));
+    add(brass, 'Hips', new THREE.CylinderGeometry(0.0132, 0.0132, 0.012, 12).translate(0.182, 0.995, z));
+  }
+
+  // Head, with a visor so you can see which way it faces
+  add(joint, 'Neck', new THREE.CylinderGeometry(0.045, 0.052, 0.1, 16).translate(0, 1.52, 0));
+  add(shell, 'Head', oval(0.122, 0.132, 0.126).translate(0, 1.672, 0.005));
+  add(glow, 'Head', oval(0.127, 0.137, 0.132, Math.PI / 2 - 0.95, 1.9, 1.3, 0.42).translate(0, 1.672, 0.005));
+  for (const x of [-0.12, 0.12]) {
+    add(joint, 'Head', new THREE.CylinderGeometry(0.04, 0.04, 0.032, 18).rotateZ(Math.PI / 2).translate(x, 1.665, 0));
+  }
+
+  // Arms and legs
+  for (const [s, x] of [['L', 1], ['R', -1]]) {
+    const ax = 0.235 * x, lx = 0.105 * x;
+    add(joint, `UpperArm_${s}`, ball(0.068, ax, 1.41));
+    add(shell, `UpperArm_${s}`, limb(0.055, 0.045, 1.36, 1.17, ax));
+    add(joint, `LowerArm_${s}`, ball(0.046, ax, 1.12));
+    add(shell, `LowerArm_${s}`, limb(0.05, 0.036, 1.07, 0.9, ax));
+    // Hand: palm, fingers curled towards it and a thumb, shaped to wrap round a grip
+    add(joint, `Hand_${s}`, box(0.03, 0.08, 0.082, 0.013, ax + 0.002 * x, 0.81));
+    add(joint, `Hand_${s}`, box(0.03, 0.035, 0.078, 0.012, ax - 0.006 * x, 0.766));
+    add(joint, `Hand_${s}`, box(0.05, 0.022, 0.076, 0.01, ax - 0.032 * x, 0.757));
+    add(joint, `Hand_${s}`, box(0.02, 0.03, 0.072, 0.009, ax - 0.058 * x, 0.77));
+    add(joint, `Hand_${s}`, box(0.05, 0.025, 0.028, 0.012, ax - 0.026 * x, 0.828, 0.046));
+    add(joint, `UpperLeg_${s}`, ball(0.074, lx, 0.9));
+    add(shell, `UpperLeg_${s}`, limb(0.08, 0.059, 0.84, 0.54, lx));
+    add(joint, `LowerLeg_${s}`, ball(0.055, lx, 0.48));
+    add(shell, `LowerLeg_${s}`, limb(0.064, 0.043, 0.42, 0.13, lx));
+    add(joint, `Foot_${s}`, ball(0.044, lx, 0.07));
+    add(joint, `Foot_${s}`, box(0.115, 0.075, 0.235, 0.034, lx, 0.0375, 0.045));
+  }
+
+  // Shotgun, built around its grip: +Z is the muzzle, +Y is up, +X is its left side.
+  const onGun = g => g.translate(GUN_REST.x, GUN_REST.y, GUN_REST.z);
+  const gun = (material, g) => put(gunKit, material, 'Weapon', onGun(g));
+  const pumpPart = (material, g) => put(gunKit, material, 'Pump', onGun(g));
+  const tube = (r, z0, z1, y) =>
+    new THREE.CylinderGeometry(r, r, z1 - z0, 16).rotateX(Math.PI / 2).translate(0, y, (z0 + z1) / 2);
+
+  const profile = [[-0.30, 0.016], [-0.30, -0.09], [-0.15, -0.052], [-0.06, -0.058], [-0.018, -0.044],
+    [0.03, -0.014], [0.03, 0.042], [-0.025, 0.028], [-0.08, 0.018], [-0.15, 0.024]];   // [z, y]
+  gun(wood, new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([z, y]) => new THREE.Vector2(z, y))),
+    { depth: 0.028, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 2 })
+    .translate(0, 0, -0.014).rotateY(-Math.PI / 2));
+  gun(rubber, box(0.042, 0.112, 0.022, 0.008, 0, -0.037, -0.312));      // recoil pad
+  gun(metal, box(0.044, 0.074, 0.15, 0.012, 0, 0.022, 0.09));           // receiver
+  gun(rubber, box(0.004, 0.022, 0.062, 0.001, -0.022, 0.032, 0.095));   // ejection port
+  gun(rubber, box(0.028, 0.004, 0.072, 0.001, 0, -0.015, 0.09));        // loading port
+  gun(metal, new THREE.TorusGeometry(0.022, 0.0042, 8, 20).rotateY(Math.PI / 2).scale(1, 1, 1.35).translate(0, -0.022, 0.045));
+  gun(rubber, box(0.007, 0.026, 0.008, 0.002, 0, -0.024, 0.042));       // trigger
+  gun(metal, tube(0.0125, 0.16, 0.62, 0.046));                          // barrel
+  gun(metal, tube(0.0148, 0.605, 0.625, 0.046));
+  gun(rubber, tube(0.008, 0.625, 0.6262, 0.046));                       // bore
+  gun(metal, tube(0.0135, 0.16, 0.53, 0.012));                          // magazine tube
+  gun(metal, tube(0.0158, 0.525, 0.548, 0.012));
+  gun(metal, box(0.036, 0.058, 0.018, 0.006, 0, 0.029, 0.505));         // barrel clamp
+  gun(brass, new THREE.SphereGeometry(0.0055, 10, 8).translate(0, 0.064, 0.605));   // bead sight
+  for (const x of [-0.009, 0.009]) gun(metal, box(0.006, 0.012, 0.012, 0.002, x, 0.064, 0.04));
+  pumpPart(wood, box(0.048, 0.046, 0.12, 0.019, 0, 0.01, 0.29));        // fore-end
+  for (let i = 0; i < 4; i++) pumpPart(rubber, box(0.0495, 0.03, 0.007, 0.003, 0, 0.01, 0.258 + i * 0.021));
+  for (const x of [-0.0165, 0.0165]) pumpPart(metal, box(0.005, 0.007, 0.11, 0.002, x, 0.014, 0.2)); // action bars
+
+  // The shell that rides in the left hand during a reload (hidden by scaling its bone away)
+  const held = [0.235 - 0.035, 0.85 - 0.055, 0];
+  put(gunKit, hull, 'ShellProp', tube(0.0115, -0.022, 0.028, 0).translate(...held));
+  put(gunKit, brass, 'ShellProp', tube(0.0123, -0.036, -0.022, 0).translate(...held));
+
+  const group = new THREE.Group();
+  group.name = 'Character';
+  const skinned = (name, kit) => {
+    const geometry = mergeVertices(mergeGeometries([...kit.values()].map(list => mergeGeometries(list)), true));
+    const mesh = new THREE.SkinnedMesh(geometry, [...kit.keys()]);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  const meshes = [skinned('Body', bodyKit), skinned('Shotgun', gunKit)];
+  group.add(root, ...meshes);
+  group.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  for (const mesh of meshes) mesh.bind(skeleton);
+
+  return { group, root, meshes, skeleton, bones: Object.fromEntries(bones.map(b => [b.name, b])) };
+}
+
+const model = createCharacter();
+scene.add(model.group);
+
+// ─── 4. Procedural animation ─────────────────────────────────────────────────
+const THIGH = 0.42, SHIN = 0.41, ANKLE = 0.07, ARM_UP = 0.29, ARM_LOW = 0.27;
+
+// Metres covered by one full cycle (two steps).
+const strideLength = (run, crouch, walk = 0) => lerp(lerp(lerp(2.0, 1.35, walk), 3.1, run), 1.2, crouch);
+const landCurve = k => Math.sin(Math.PI * Math.sqrt(clamp(k, 0, 1)));
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Strafing and backpedalling take shorter steps. The same factor drives the feet and the cycle.
+function stepScale({ moveAngle = 0, legYaw = 0 }) {
+  const off = wrapAngle(moveAngle - legYaw);
+  return (1 - 0.35 * Math.abs(Math.sin(off))) * (Math.cos(off) < 0 ? 0.85 : 1);
+}
+const strideFor = p => strideLength(p.run, p.crouch, p.walk) * stepScale(p);
+
+// While the body faces one way and travels another, the legs turn part of the way (up to 55°)
+// and the feet cover the rest by stepping sideways. Beyond 100° they backpedal instead.
+function legWarp(theta) {
+  const a = wrapAngle(theta);
+  return clamp(Math.abs(a) <= 1.75 ? a : a - Math.sign(a) * Math.PI, -0.96, 0.96);
+}
+
+// Where one ankle is at point u (0..1) of the cycle.
+function footPath(u, stance, reach, lift) {
+  if (u < stance) {                                   // planted: slides back under the body
+    const t = u / stance;
+    const pitch = t < 0.2 ? -0.25 * (1 - t / 0.2) : t > 0.6 ? 0.7 * (t - 0.6) / 0.4 : 0;
+    return { z: reach * (1 - 2 * t), y: Math.max(0, pitch) * 0.13, pitch };
+  }
+  const t = (u - stance) / (1 - stance);              // swing: lifted and carried forward
+  const k = t * t * (3 - 2 * t);
+  const pitch = lerp(0.7, -0.25, k);
+  return { z: -reach + 2 * reach * k, y: lift * Math.sin(Math.PI * t) + Math.max(0, pitch) * 0.13, pitch };
+}
+
+// ── Two-bone inverse kinematics ──
+// Both bones hang down their own −Y axis and the joint bends about its own X. `sign` is +1 for a
+// knee (the shin swings back) and −1 for an elbow (the forearm swings forward). Positions are in the
+// frame of the upper bone's parent, and `pole` says which way the joint should stick out.
+const _v = Array.from({ length: 9 }, () => new THREE.Vector3());
+const _basis = new THREE.Matrix4();
+const _hinge = new THREE.Quaternion();
+function solveChain(start, target, pole, lenA, lenB, sign, upperOut, lowerOut) {
+  const [dir, perp, elbow, u, f, z, x, y, reach] = _v;
+  dir.subVectors(target, start);
+  const dist = clamp(dir.length(), 0.04, lenA + lenB - 1e-4);
+  dir.normalize();
+  perp.copy(pole).addScaledVector(dir, -pole.dot(dir));
+  if (perp.lengthSq() < 1e-8) perp.set(0, 0, 1).addScaledVector(dir, -dir.z);
+  perp.normalize();
+  const cosStart = clamp((lenA * lenA + dist * dist - lenB * lenB) / (2 * lenA * dist), -1, 1);
+  elbow.copy(start).addScaledVector(dir, lenA * cosStart).addScaledVector(perp, lenA * Math.sqrt(1 - cosStart * cosStart));
+  u.subVectors(elbow, start).normalize();
+  reach.copy(start).addScaledVector(dir, dist);
+  f.subVectors(reach, elbow).normalize();
+  const bend = Math.PI - Math.acos(clamp((lenA * lenA + lenB * lenB - dist * dist) / (2 * lenA * lenB), -1, 1));
+
+  z.copy(f).addScaledVector(u, -f.dot(u));              // the side the joint hinges towards
+  if (z.lengthSq() > 1e-8) z.normalize().multiplyScalar(-sign);
+  else z.copy(perp).multiplyScalar(sign);               // a straight limb has no plane of its own: use the pole
+  y.copy(u).negate();
+  x.crossVectors(y, z);
+  upperOut.setFromRotationMatrix(_basis.makeBasis(x, y, z));
+  lowerOut.copy(upperOut).multiply(_hinge.setFromAxisAngle(AXIS_X, sign * bend));
+  return bend;
+}
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+
+// Pose helpers that don't allocate
+const _p = Array.from({ length: 8 }, () => new THREE.Vector3());
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qd = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const aimQuat = (out, yaw, pitch, roll = 0) => out.setFromEuler(_e.set(-pitch, yaw, roll, 'YXZ'));
+
+// Turns a bone to point where it should, given its parent's rotation (all quaternions in one frame).
+const toLocal = (out, parentWorld, world) => out.copy(parentWorld).invert().multiply(world);
+
+// ── Shotgun, in the frame of the chest ──
+// Grip frames: how each hand sits on the gun. The columns are the hand's own X, Y, Z axes written
+// in gun space (the hand's Z runs along the thing being gripped), and `hold` is the spot in the
+// hand's own space that wraps around it.
+function gripFrame(x, y, z) {
+  const X = new THREE.Vector3(...x).normalize(), Z = new THREE.Vector3(...z).normalize();
+  const Y = new THREE.Vector3().crossVectors(Z, X).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+}
+const GRIP = {
+  R: { frame: gripFrame([1, 0, 0], 0, [0, 0.35, 0.94]), hold: new THREE.Vector3(0.035, -0.055, 0), on: new THREE.Vector3(0, -0.005, -0.012) },
+  L: { frame: gripFrame([0.35, -0.94, 0], 0, [0, 0, 1]), hold: new THREE.Vector3(-0.035, -0.055, 0), on: new THREE.Vector3(0, 0.012, 0.315) },
+};
+const PUMP_TRAVEL = 0.08;        // metres the fore-end slides back
+const MUZZLE = new THREE.Vector3(0, 0.045, 0.635);     // in gun space
+const HOLSTER = {
+  pos: new THREE.Vector3(-0.09, 0.2, -0.25),
+  quat: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(-0.89, -0.45, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.45, -0.89, 0))),
+};
+const OVER_SHOULDER = new THREE.Vector3(-0.3, 0.32, 0.0);   // the gun passes here between holster and ready
+const POUCH = new THREE.Vector3(0.182, 0.078, 0.02);        // in the hips' frame, just above the shell tips
+
+// Reload stance of the gun, and the path of the left hand while it feeds shells in.
+const RELOAD_GUN = { pos: new THREE.Vector3(-0.07, 0.04, 0.2), yaw: 0.5, pitch: 0.3, roll: 1.0 };
+
+// Chest-space anchors for the shotgun postures
+const SHOULDER = { L: new THREE.Vector3(0.235, 0.22, 0), R: new THREE.Vector3(-0.235, 0.22, 0) };
+const ELBOW_POLE = { L: new THREE.Vector3(0.5, -1, -0.3).normalize(), R: new THREE.Vector3(-0.45, -1, -0.5).normalize() };
+const POS_LOW = new THREE.Vector3(-0.07, -0.01, 0.17);       // carried low, muzzle down and across
+const POS_SPRINT = new THREE.Vector3(-0.09, 0.03, 0.18);     // held diagonally across the chest
+const POS_HIP = new THREE.Vector3(-0.12, 0.02, 0.17);        // fired from the hip
+const POCKET = new THREE.Vector3(-0.075, 0.285, 0.085);       // where the butt meets the shoulder
+const PORT_NEAR = new THREE.Vector3(0, -0.085, 0.07);        // loading port, in gun space
+const PORT_PUSH = new THREE.Vector3(0, -0.035, 0.085);
+const MAX_REACH = 0.545, MAX_SLIDE = 0.07;                   // support arm: comfortable reach, and how far the hand may slide back along the fore-end to keep it
+
+const smooth = k => (k = clamp(k, 0, 1)) * k * (3 - 2 * k);
+const SCRATCH = {
+  chestQ: new THREE.Quaternion(), chestInv: new THREE.Quaternion(), chestP: new THREE.Vector3(),
+  gunP: new THREE.Vector3(), gunQ: new THREE.Quaternion(), aimC: new THREE.Quaternion(),
+  lowQ: new THREE.Quaternion(), sprQ: new THREE.Quaternion(), tmpQ: new THREE.Quaternion(), handQ: new THREE.Quaternion(),
+  ikU: new THREE.Quaternion(), ikL: new THREE.Quaternion(), hold: new THREE.Quaternion(),
+  wrist: new THREE.Vector3(), contact: new THREE.Vector3(), pouch: new THREE.Vector3(), near: new THREE.Vector3(),
+  push: new THREE.Vector3(), tmp: new THREE.Vector3(),
+};
+
+// Moves the arm so the wrist reaches `wrist` with the hand turned to `handQ` (both in chest space).
+function armIK(b, s, wrist, handQ, w) {
+  if (w <= 0.001) return;
+  const { ikU, ikL, hold } = SCRATCH;
+  const bend = solveChain(SHOULDER[s], wrist, ELBOW_POLE[s], ARM_UP, ARM_LOW, -1, ikU, ikL);
+  b[`UpperArm_${s}`].quaternion.slerp(ikU, w);
+  b[`LowerArm_${s}`].quaternion.slerp(hold.setFromAxisAngle(AXIS_X, -bend), w);
+  b[`Hand_${s}`].quaternion.slerp(hold.copy(ikL).invert().multiply(handQ), w);
+}
+
+// Places a hand on the gun at `contact` (gun space) and returns where its wrist must go.
+function wristFor(s, gunP, gunQ, contact, handQ, out) {
+  handQ.copy(gunQ).multiply(GRIP[s].frame);
+  const { tmp } = SCRATCH;
+  out.copy(contact).applyQuaternion(gunQ).add(gunP);
+  return out.sub(tmp.copy(GRIP[s].hold).applyQuaternion(handQ));
+}
+
+// The left hand's journey for one shell: port, pouch, port, push, back.
+function reloadPoint(out, k, gunP, gunQ) {
+  const { pouch, near, push } = SCRATCH;
+  near.copy(PORT_NEAR).applyQuaternion(gunQ).add(gunP);
+  push.copy(PORT_PUSH).applyQuaternion(gunQ).add(gunP);
+  if (k < 0.3) return out.lerpVectors(near, pouch, smooth(k / 0.3));
+  if (k < 0.45) return out.copy(pouch);
+  if (k < 0.8) return out.lerpVectors(pouch, near, smooth((k - 0.45) / 0.35));
+  if (k < 0.9) return out.lerpVectors(near, push, smooth((k - 0.8) / 0.1));
+  return out.lerpVectors(push, near, smooth((k - 0.9) / 0.1));
+}
+const shellInHand = (rlHand, k) => rlHand > 0.5 && k > 0.4 && k < 0.88;
+
+// Poses the skeleton. Each weight runs 0..1 and they blend freely.
+function applyPose(rig, pose) {
+  const b = rig.bones;
+  const { time = 0, cycle = 0, move = 0, walk = 0, run = 0, crouch = 0, air = 0, vy = 0, land = 0,
+    moveAngle = 0, legYaw = 0,                      // body facing versus travel direction
+    draw = 0, combat = 0, aim = 0, aimYaw = 0, aimPitch = 0,
+    fire = 0, pump = 0, rl = 0, rlK = 0, rlHand = 0 } = pose;
+  const ground = 1 - air;
+  const cb = combat * draw, ad = aim * cb;           // gun raised, and looking down the sights
+  // Each gait number blends between jog, walk and sprint, then into crouch.
+  const gait = (jog, walking, sprint, crouched) => lerp(lerp(lerp(jog, walking, walk), sprint, run), crouched, crouch);
+  const stance = gait(0.4, 0.6, 0.3, 0.6);                  // share of the cycle a foot is planted
+  const reach = stance * strideLength(run, crouch, walk) * stepScale({ moveAngle, legYaw }) / 2;   // matches ground speed: no sliding
+  const lift = gait(0.14, 0.08, 0.3, 0.09);
+  const drop = gait(0.08, 0.06, 0.11, 0.01);                // how far the hips sink when moving
+  const bob = gait(0.022, -0.018, 0.032, 0.012);            // walking peaks mid-step, running dips
+  const wave = Math.cos(cycle * Math.PI * 2);               // +1 when the left foot is forward
+  const breathe = Math.sin(time * Math.PI * 2 / 3) * (1 - move) * ground;
+  const fall = clamp(-vy / 8, 0, 1);
+
+  const hipY = lerp(0.927, 0.5, crouch) + breathe * 0.004 - land * lerp(0.2, 0.09, move)
+    - move * ground * (drop + Math.cos((cycle - stance / 2) * Math.PI * 4) * bob);
+  const hipZ = -0.06 * crouch;
+  const pelvisPitch = 0.2 * crouch + 0.09 * run * move + 0.12 * land;
+  const lean = 0.05 * move * (1 - 0.6 * walk) + 0.14 * run * move + 0.4 * crouch + 0.25 * land;
+  const twist = wave * 0.1 * move * ground;
+
+  // Torso. A shooter turns the chest away from the target (right shoulder back) and looks along the gun.
+  const chestYaw = aimYaw * cb - (0.28 + 0.42 * ad) * cb;
+  const spineYaw = (chestYaw - legYaw) * 0.4, chestShare = (chestYaw - legYaw) * 0.6;
+  const aimLean = -0.45 * aimPitch * cb - 0.06 * fire;      // lean back to aim up, and rock back when firing
+  b.Hips.position.set(0, hipY, hipZ);
+  b.Hips.rotation.set(pelvisPitch, legYaw - twist, 0, 'YXZ');
+  b.Spine.rotation.set(lean * 0.5 + aimLean * 0.4, twist * 0.8 + spineYaw, 0, 'YXZ');
+  b.Chest.rotation.set(lean * 0.5 + breathe * 0.02 + aimLean * 0.6, twist * 1.2 + chestShare, 0, 'YXZ');
+  const headYaw = -twist + cb * (aimYaw - chestYaw);
+  const carry = -(pelvisPitch + lean) * 0.85;
+  const sights = -(pelvisPitch + lean + aimLean) - aimPitch * 0.95 + 0.2 * ad;
+  const headPitch = lerp(carry, sights, cb);
+  b.Neck.position.set(-0.04 * ad, 0.30 - 0.055 * ad, 0.045 * ad);   // leans in to the stock
+  b.Neck.rotation.set(headPitch * 0.47, headYaw * 0.5, 0, 'YXZ');
+  b.Head.rotation.set(headPitch * 0.53, headYaw * 0.5, 0.2 * ad, 'YXZ');
+
+  // Legs: choose where each ankle goes (travelling along the movement direction), then solve the knee
+  const { chestQ, chestInv, chestP } = SCRATCH;
+  const hipsInv = _qa.copy(b.Hips.quaternion).invert();
+  const off = wrapAngle(moveAngle - legYaw), backwards = Math.cos(off) < 0;
+  const gx = Math.sin(moveAngle), gz = Math.cos(moveAngle);
+  for (const [s, side, offset] of [['L', 1, 0], ['R', -1, 0.5]]) {
+    const step = footPath((cycle + offset) % 1, stance, reach, lift);
+    const under = side * (0.105 + 0.07 * crouch);          // splayed a little when crouched
+    const along = step.z * move;                           // metres along the direction of travel
+    const idleZ = lerp(0.015 * side, side > 0 ? 0.16 : -0.14, crouch) * (1 - move);
+    let x = under * Math.cos(legYaw) + gx * along;
+    let z = -under * Math.sin(legYaw) + gz * along + idleZ;
+    let y = ANKLE + step.y * move;
+    let pitch = step.pitch * move * (backwards ? -1 : 1);
+    if (backwards) y += move * (Math.max(0, -step.pitch) * 0.13 - Math.max(0, step.pitch) * 0.13 + Math.max(0, step.pitch) * 0.07);   // lift for the heel that now trails
+    z = lerp(z, -under * Math.sin(legYaw) + (side > 0 ? lerp(0.2, 0.1, fall) : lerp(-0.16, -0.08, fall)), air);
+    y = lerp(y, side > 0 ? lerp(0.38, 0.13, fall) : lerp(0.2, 0.17, fall), air);
+    pitch = lerp(pitch, 0.35, air);
+
+    const target = _p[0].set(x, y, z).sub(b.Hips.position).applyQuaternion(hipsInv);
+    const pole = _p[1].set(side * 0.2 * crouch, 0, 1).applyAxisAngle(AXIS_Y, legYaw).applyQuaternion(hipsInv);
+    const bend = solveChain(_p[2].set(side * 0.105, -0.03, 0), target, pole, THIGH, SHIN, 1, _qb, _qc);
+    b[`UpperLeg_${s}`].quaternion.copy(_qb);
+    b[`LowerLeg_${s}`].quaternion.setFromAxisAngle(AXIS_X, bend);
+    // The foot stays flat, facing the way the legs do
+    _qd.setFromEuler(_e.set(pitch, legYaw, 0, 'YXZ'));
+    b[`Foot_${s}`].quaternion.copy(_qc).invert().multiply(hipsInv).multiply(_qd);
+  }
+
+  // Arms: swing opposite to the leg on the same side
+  for (const [s, side] of [['L', 1], ['R', -1]]) {
+    const swing = side * wave * gait(0.6, 0.35, 1.05, 0.25) * move * ground;
+    const armX = swing - 0.3 * crouch;
+    const armZ = side * (0.1 + 0.03 * breathe + 0.06 * crouch);
+    const elbow = -(0.2 + 0.5 * move * (1 - 0.6 * walk) + 0.75 * run * move + 0.6 * crouch) - Math.max(0, -swing) * 0.4;
+    const jumpX = side > 0 ? -0.35 : -1.7;                   // opposite arm reaches up
+    b[`UpperArm_${s}`].rotation.set(
+      lerp(armX, lerp(jumpX, -0.35, fall), air), 0, lerp(armZ, side * lerp(0.3, 1.2, fall), air));
+    b[`LowerArm_${s}`].rotation.set(lerp(elbow, lerp(-0.9, -0.4, fall), air), 0, 0);
+    b[`Hand_${s}`].rotation.set(0, 0, 0);
+  }
+
+  // ── The shotgun: on the back, drawn into the hands, carried, aimed, fired and reloaded ──
+  chestQ.copy(b.Hips.quaternion).multiply(b.Spine.quaternion).multiply(b.Chest.quaternion);
+  chestInv.copy(chestQ).invert();
+  chestP.copy(b.Chest.position).applyQuaternion(b.Spine.quaternion).add(b.Spine.position)
+    .applyQuaternion(b.Hips.quaternion).add(b.Hips.position);
+  const { gunP, gunQ, aimC, lowQ, sprQ, tmpQ, handQ, wrist, contact, pouch } = SCRATCH;
+
+  const sprint = run * move * (1 - cb);
+  aimQuat(lowQ, 0.55, -0.4 + 0.25 * crouch);
+  aimQuat(sprQ, 1.0, 0.75);
+  gunQ.copy(lowQ).slerp(sprQ, sprint);
+  gunP.copy(POS_LOW).setY(POS_LOW.y + 0.02 * crouch).lerp(POS_SPRINT, sprint);
+  // Raised: pointing along the aim, at the hip, then up at the shoulder
+  aimQuat(tmpQ, aimYaw, aimPitch);
+  aimC.copy(chestInv).multiply(tmpQ);
+  gunQ.slerp(aimC, cb);
+  gunP.lerp(POS_HIP, cb);
+  contact.set(0, 0.03, 0.30).applyQuaternion(aimC).add(POCKET);
+  gunP.lerp(contact, ad);
+  // Reloading turns the gun on its side so the left hand can feed it from below
+  if (rl > 0) {
+    aimQuat(tmpQ, 0.5, 0.3, 1.0);
+    gunQ.slerp(tmpQ, rl);
+    gunP.lerp(contact.set(-0.07, 0.04, 0.2), rl);
+  }
+  // When the support arm would have to over-stretch, the hand takes the fore-end further back, as a shooter would
+  wristFor('L', gunP, gunQ, contact.copy(GRIP.L.on), handQ, wrist);
+  const slide = clamp((wrist.distanceTo(SHOULDER.L) - MAX_REACH) / 0.9, 0, MAX_SLIDE);
+  if (fire > 0) {                                           // kick back, muzzle up
+    gunP.addScaledVector(contact.set(0, 0, -1).applyQuaternion(gunQ), 0.07 * fire);
+    gunQ.multiply(tmpQ.setFromAxisAngle(AXIS_X, -0.14 * fire));
+  }
+  if (draw < 1) {                                           // between the back and the hands, over the shoulder
+    const t = smooth((draw - 0.3) / 0.7), u = 1 - t;
+    gunP.multiplyScalar(t * t).addScaledVector(OVER_SHOULDER, 2 * u * t).addScaledVector(HOLSTER.pos, u * u);
+    tmpQ.copy(gunQ);
+    gunQ.copy(HOLSTER.quat).slerp(tmpQ, t);
+  }
+  b.Weapon.position.copy(gunP);
+  b.Weapon.quaternion.copy(gunQ);
+  b.Pump.position.set(0, 0, -PUMP_TRAVEL * pump);
+
+  // Hands follow the gun: the right on the grip, the left on the fore-end (or feeding shells)
+  if (draw > 0) {
+    const wR = smooth(draw / 0.4), wL = smooth((draw - 0.55) / 0.35);
+    armIK(b, 'R', wristFor('R', gunP, gunQ, GRIP.R.on, handQ, wrist), handQ, wR);
+    pouch.copy(POUCH).applyQuaternion(b.Hips.quaternion).add(b.Hips.position).sub(chestP).applyQuaternion(chestInv);
+    contact.copy(GRIP.L.on).setZ(GRIP.L.on.z - slide - PUMP_TRAVEL * pump);
+    wristFor('L', gunP, gunQ, contact, handQ, wrist);
+    if (rlHand > 0) {                                       // swap the fore-end for the reload path
+      reloadPoint(contact, rlK, gunP, gunQ);
+      wrist.lerp(contact.sub(SCRATCH.tmp.copy(GRIP.L.hold).applyQuaternion(handQ)), rlHand);
+    }
+    armIK(b, 'L', wrist, handQ, wL);
+  }
+  b.ShellProp.scale.setScalar(shellInHand(rlHand, rlK) ? 1 : 0.0001);
+}
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+// ─── 5. Input ────────────────────────────────────────────────────────────────
+const keys = new Set();
+const held = (...codes) => codes.some(code => keys.has(code));
+
+// Trigger and sights, from the mouse, keyboard or controller. A pull is also remembered for a moment.
+const trigger = { mouse: false, queued: 0 };
+const sights = { mouse: false };
+let lockFailed = false;              // some embedded previews refuse to capture the mouse
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;           // leave browser shortcuts alone
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  pad.inUse = false;                                        // no rumble while on the keyboard
+  keys.add(e.code);
+  wakeAudio();
+  if (e.repeat) return;
+  if (e.code === 'Space') player.jumpBuffer = CONFIG.jumpBufferTime;
+  if (e.code === 'KeyC' && CONFIG.crouchToggle) player.crouchLatch = !player.crouchLatch;
+  if (e.code === 'KeyT') respawn();
+  if (e.code === 'KeyH') help.hidden = !help.hidden;
+  if (e.code === 'KeyR') gun.wantReload = true;
+  if (e.code === 'KeyQ') gun.wantHolster = true;
+  if (e.code === 'KeyF') trigger.queued = CONFIG.fireBuffer;
+  if (e.code === 'KeyV') view.sight = !view.sight;
+  if (e.code === 'KeyM') audio.muted = !audio.muted;
+});
+addEventListener('keyup', e => {
+  if (e.code === 'Space') e.preventDefault();
+  keys.delete(e.code);
+});
+const releaseAll = () => { keys.clear(); trigger.mouse = sights.mouse = false; };
+addEventListener('blur', releaseAll);                       // no stuck keys after alt-tab
+
+const view = {
+  yaw: 0, pitch: 0.28, height: 1.45,
+  distance: CONFIG.cameraDistance, actual: CONFIG.cameraDistance,
+  recentreTo: null,                  // yaw to swing to after "camera behind"
+  sight: false,                      // looking along the barrel while aiming
+};
+function turnCamera(yaw, pitch) {
+  const k = anim.aim > 0.5 ? CONFIG.aimSensitivity : 1;      // finer control through the sights
+  view.yaw += yaw * k;
+  view.pitch = clamp(view.pitch + (CONFIG.invertY ? -pitch : pitch) * k, gun.drawn ? -0.95 : -0.2, 1.35);
+  view.recentreTo = null;
+}
+const look = (dx, dy) => turnCamera(
+  -clamp(dx, -200, 200) * CONFIG.mouseSensitivity, clamp(dy, -200, 200) * CONFIG.mouseSensitivity);
+
+const canvas = renderer.domElement;
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  window.focus();
+  wakeAudio();
+  drag = { x: e.clientX, y: e.clientY, moved: 0, mouse: e.pointerType === 'mouse', button: e.button };
+  if (!document.pointerLockElement) canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (document.pointerLockElement === canvas) return look(e.movementX, e.movementY);
+  if (!drag) return;
+  look(e.clientX - drag.x, e.clientY - drag.y);
+  drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+});
+canvas.addEventListener('pointerup', () => {
+  // A click without a drag captures the mouse. Where that isn't allowed, the click fires instead.
+  if (drag?.mouse && drag.button === 0 && drag.moved < 5 && !document.pointerLockElement) {
+    if (lockFailed) trigger.queued = CONFIG.fireBuffer;
+    else {
+      try { canvas.requestPointerLock()?.catch(() => { lockFailed = true; }); } catch { lockFailed = true; }
+    }
+  }
+  drag = null;
+});
+canvas.addEventListener('pointercancel', () => { drag = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerlockerror', () => { lockFailed = true; });
+document.addEventListener('pointerlockchange', () => { trigger.mouse = sights.mouse = false; });
+
+// Buttons are read from mouse events, because pointer events skip a second button held at the same time.
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2) sights.mouse = true;
+  if (e.button === 0 && document.pointerLockElement === canvas) {
+    trigger.mouse = true;
+    trigger.queued = CONFIG.fireBuffer;
+  }
+});
+addEventListener('mouseup', e => {
+  if (e.button === 2) sights.mouse = false;
+  if (e.button === 0) trigger.mouse = false;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  view.distance = clamp(view.distance * Math.exp(e.deltaY * 0.001), 2, 10);
+}, { passive: false });
+
+// Game controller (Gamepad API). These are the browser's "standard" button numbers,
+// which Xbox, PlayStation and most other pads report.
+const BUTTON = {
+  jump: 0, crouch: 1, reload: 2, holster: 3, sprint: 4, aim: 6, fire: 7, reset: 8, help: 9,
+  sprintToggle: 10, recentre: 11, zoomIn: 12, zoomOut: 13,
+};
+const pad = {
+  index: null, name: '', blocked: false, inUse: false,
+  move: { x: 0, y: 0 },              // left stick after the dead zone, +y is down
+  jumpHeld: false, sprintHeld: false, sprintLatch: false, fireHeld: false, aimHeld: false,
+  down: [],                          // buttons held last frame, to spot new presses
+};
+
+// Radial dead zone, rescaled so the output still runs smoothly from 0 to 1.
+function readStick(x = 0, y = 0) {
+  const raw = Math.hypot(x, y);
+  if (raw <= CONFIG.stickDeadZone) return { x: 0, y: 0, tilt: 0 };
+  const tilt = Math.min(1, (raw - CONFIG.stickDeadZone) / (0.95 - CONFIG.stickDeadZone));
+  return { x: x / raw * tilt, y: y / raw * tilt, tilt };
+}
+
+function findPad() {
+  let pads;
+  try {
+    pads = [...(navigator.getGamepads?.() ?? [])].filter(p => p?.connected);
+  } catch {
+    pad.blocked = true;              // some embedded previews don't allow controllers
+    return null;
+  }
+  // Prefer whichever pad is being touched, then the one already in use.
+  const touched = p => p.buttons.some(b => b.pressed) || p.axes.some(a => Math.abs(a) > 0.5);
+  pads.sort((a, b) => (b.mapping === 'standard') - (a.mapping === 'standard'));
+  return pads.find(touched) ?? pads.find(p => p.index === pad.index) ?? pads[0] ?? null;
+}
+
+// Called once per frame: controllers have to be polled, they don't send events.
+function pollGamepad(dt) {
+  const device = findPad();
+  if (!device) {                     // nothing plugged in, or it was just unplugged
+    Object.assign(pad, { index: null, name: '', inUse: false, move: { x: 0, y: 0 },
+      jumpHeld: false, sprintHeld: false, sprintLatch: false, fireHeld: false, aimHeld: false, down: [] });
+    return;
+  }
+  const down = device.buttons.map(b => b.pressed || b.value > 0.4);
+  const pressed = i => down[i] && !pad.down[i];
+  const left = readStick(device.axes[0], device.axes[1]);
+  const right = readStick(device.axes[2], device.axes[3]);
+
+  pad.index = device.index;
+  pad.name = device.id.replace(/\s*\(.*\)/, '').trim() || 'connected';
+  pad.move = left;
+  pad.jumpHeld = !!down[BUTTON.jump];
+  pad.sprintHeld = !!down[BUTTON.sprint];
+  pad.fireHeld = !!down[BUTTON.fire];
+  pad.aimHeld = !!down[BUTTON.aim];
+  if (left.tilt || right.tilt || down.some(Boolean)) pad.inUse = true;
+  if (down.some(Boolean)) wakeAudio();
+
+  if (pressed(BUTTON.jump)) player.jumpBuffer = CONFIG.jumpBufferTime;
+  if (pressed(BUTTON.crouch)) {
+    player.crouchLatch = !player.crouchLatch;
+    pad.sprintLatch = false;
+  }
+  if (pressed(BUTTON.sprintToggle)) pad.sprintLatch = !pad.sprintLatch;
+  if (pressed(BUTTON.sprint) || pressed(BUTTON.sprintToggle)) player.crouchLatch = false; // sprinting stands you up
+  if (!left.tilt) pad.sprintLatch = false;          // letting go of the stick ends a toggled sprint
+  if (pressed(BUTTON.fire)) trigger.queued = CONFIG.fireBuffer;
+  if (pressed(BUTTON.reload)) gun.wantReload = true;
+  if (pressed(BUTTON.holster)) gun.wantHolster = true;
+  if (pressed(BUTTON.reset)) respawn();
+  if (pressed(BUTTON.help)) help.hidden = !help.hidden;
+
+  // Camera: right stick, D-pad zoom, and the right stick button (sights while aiming, otherwise "camera behind")
+  if (right.tilt) {
+    turnCamera(-right.x * right.tilt * CONFIG.stickYawSpeed * dt, right.y * right.tilt * CONFIG.stickPitchSpeed * dt);
+  }
+  const zoom = !!down[BUTTON.zoomOut] - !!down[BUTTON.zoomIn];
+  view.distance = clamp(view.distance * Math.exp(zoom * 1.5 * dt), 2, 10);
+  if (pressed(BUTTON.recentre)) {
+    if (gun.aiming) view.sight = !view.sight;
+    else view.recentreTo = player.yaw + Math.PI;
+  }
+
+  pad.down = down;
+}
+
+function rumble(strength) {
+  if (!CONFIG.rumble || !pad.inUse) return;
+  findPad()?.vibrationActuator?.playEffect?.('dual-rumble',
+    { duration: 100, strongMagnitude: 0.7 * strength, weakMagnitude: 0.4 * strength })?.catch(() => {});
+}
+
+// ─── 6. Character controller ─────────────────────────────────────────────────
+const player = {
+  position: new THREE.Vector3(),      // at the feet
+  previous: new THREE.Vector3(),      // last physics step, for smooth rendering
+  velocity: new THREE.Vector3(),
+  yaw: Math.PI,
+  height: CONFIG.standHeight,
+  grounded: true,
+  crouching: false,
+  crouchLatch: false,
+  jumping: false,
+  coyote: 0,
+  jumpBuffer: 0,
+};
+
+// Crouch is asked for by holding C, or by a toggle (controller, or CONFIG.crouchToggle).
+const wantsCrouch = () => player.crouchLatch || (!CONFIG.crouchToggle && held('KeyC'));
+
+const EPS = 1e-6;
+function bodyHits(solid, height = player.height) {
+  const { x, y, z } = player.position, r = CONFIG.radius - EPS;
+  return x + r > solid.min.x && x - r < solid.max.x
+    && y + height - EPS > solid.min.y && y + EPS < solid.max.y
+    && z + r > solid.min.z && z - r < solid.max.z;
+}
+const canStand = () => !colliders.some(solid => bodyHits(solid, CONFIG.standHeight));
+
+function setCrouch(on) {
+  player.crouching = on;
+  player.height = on ? CONFIG.crouchHeight : CONFIG.standHeight;
+}
+
+// Moves along one axis and pushes back out of anything that was hit.
+function moveAxis(axis, delta) {
+  if (!delta) return;
+  player.position[axis] += delta;
+  for (const solid of colliders) {
+    if (!bodyHits(solid)) continue;
+    if (axis === 'y') {
+      player.position.y = delta < 0 ? solid.max.y : solid.min.y - player.height;
+      if (delta < 0) player.grounded = true;
+    } else {
+      player.position[axis] = delta > 0 ? solid.min[axis] - CONFIG.radius : solid.max[axis] + CONFIG.radius;
+    }
+    player.velocity[axis] = 0;
+  }
+}
+
+function respawn() {
+  player.position.set(0, 0, 0);
+  player.previous.set(0, 0, 0);
+  player.velocity.set(0, 0, 0);
+  player.yaw = Math.PI;
+  player.grounded = true;
+  player.jumping = player.crouchLatch = pad.sprintLatch = false;
+  player.coyote = player.jumpBuffer = 0;
+  setCrouch(false);
+  view.sight = false;
+  resetGun();
+}
+
+const wish = new THREE.Vector3();
+function step(dt) {
+  const { velocity } = player;
+  player.previous.copy(player.position);
+
+  // Movement direction, relative to the camera. A part-tilted stick moves slower.
+  const forward = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') - pad.move.y;
+  const strafe = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + pad.move.x;
+  const sin = Math.sin(view.yaw), cos = Math.cos(view.yaw);
+  wish.set(cos * strafe - sin * forward, 0, -sin * strafe - cos * forward);
+  if (wish.lengthSq() > 1) wish.normalize();
+
+  // Crouch. Standing back up waits until there is headroom.
+  if (wantsCrouch() && player.grounded) setCrouch(true);
+  else if (!wantsCrouch() && player.crouching && canStand()) setCrouch(false);
+
+  // Jump, with coyote time and input buffering
+  player.coyote = player.grounded ? CONFIG.coyoteTime : player.coyote - dt;
+  player.jumpBuffer -= dt;
+  if (player.jumpBuffer > 0 && player.coyote > 0 && canStand()) {
+    setCrouch(false);
+    velocity.y = Math.sqrt(2 * CONFIG.gravity * CONFIG.jumpHeight);
+    player.jumping = true;
+    player.grounded = player.crouchLatch = false;
+    player.coyote = player.jumpBuffer = 0;
+  }
+
+  // The gun decides whether we are aiming or have it raised. That changes how fast we go and which way we face.
+  const sprintWanted = held('ShiftLeft', 'ShiftRight') || pad.sprintHeld || pad.sprintLatch;
+  updateGun(dt, sprintWanted && wish.lengthSq() > 0.01);
+
+  // Accelerate towards the target speed. In the air with no input, momentum carries.
+  const sprint = sprintWanted && !gun.aiming;
+  const raised = gun.drawn && (gun.combat || gun.state === 'reload');
+  const speed = player.crouching ? (gun.aiming ? CONFIG.aimCrouchSpeed : CONFIG.crouchSpeed)
+    : gun.aiming ? CONFIG.aimSpeed : sprint ? CONFIG.sprintSpeed : raised ? CONFIG.combatSpeed : CONFIG.jogSpeed;
+  const accel = player.grounded ? CONFIG.groundAcceleration
+    : wish.lengthSq() > 0 ? CONFIG.airAcceleration : 0;
+  const dx = wish.x * speed - velocity.x, dz = wish.z * speed - velocity.z;
+  const gap = Math.hypot(dx, dz);
+  if (gap > 0) {
+    const k = Math.min(1, accel * dt / gap);
+    velocity.x += dx * k;
+    velocity.z += dz * k;
+  }
+
+  // Face the way we are aiming while the gun is up, otherwise turn to face the direction of travel
+  if (gun.drawn && (gun.aiming || gun.combat) && !gun.sprinting) {
+    const turn = view.yaw + Math.PI - player.yaw;
+    player.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
+  } else if (wish.lengthSq() > 0) {
+    const turn = Math.atan2(wish.x, wish.z) - player.yaw;
+    player.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-CONFIG.turnRate * dt));
+  }
+
+  // Gravity. Letting go of jump early gives a shorter hop.
+  const cut = player.jumping && velocity.y > 0 && !held('Space') && !pad.jumpHeld;
+  const vy = velocity.y;
+  velocity.y = Math.max(vy - CONFIG.gravity * (cut ? CONFIG.jumpCutGravity : 1) * dt, -CONFIG.maxFallSpeed);
+  const rise = (vy + velocity.y) / 2 * dt;
+
+  // Move and collide
+  const wasGrounded = player.grounded;
+  const impact = -velocity.y;
+  player.grounded = false;
+  moveAxis('x', velocity.x * dt);
+  moveAxis('z', velocity.z * dt);
+  moveAxis('y', rise);
+
+  if (player.grounded) {
+    player.jumping = false;
+    if (!wasGrounded && impact > 3) {
+      anim.landTime = 0;
+      anim.landStrength = clamp(impact / 10, 0.25, 1);
+      rumble(anim.landStrength);
+    }
+  }
+  if (player.position.y < -12) respawn();               // fell off the platform
+}
+
+// ─── 6b. Shotgun: ammo, firing, pumping and reloading ────────────────────────
+// Seconds each part of the action takes
+const TIMING = { recoil: 0.2, pump: 0.5, reloadStart: 0.3, reloadShell: 0.55, reloadEnd: 0.3, draw: 0.65, insertAt: 0.45 };
+const pumpCurve = t => t < 0.4 ? smooth(t / 0.4) : t < 0.55 ? 1 : 1 - smooth((t - 0.55) / 0.45);   // fore-end back, then forward
+const kickCurve = t => t >= 1 ? 0 : (1 - t) * (1 - t);
+
+const gun = {
+  drawn: true,                       // in the hands (false: slung on the back)
+  state: 'ready',                    // ready, fire, pump, reload, draw, holster
+  phase: '',                         // while reloading: start, shell, end
+  time: 0,                           // seconds into the current state
+  tube: CONFIG.tubeSize, chamber: 1, reserve: CONFIG.startReserve,
+  spent: false,                      // a fired shell is still in the chamber
+  combatTimer: 0,                    // the gun stays up for a while after a shot
+  cooldown: 0,
+  aiming: false, combat: false, sprinting: false,
+  wantReload: false, reloadBuffer: 0, wantHolster: false,
+  inserted: false, clacked: false,
+  shots: 0, dryClicks: 0, lastHits: 0,
+};
+const aimPoint = new THREE.Vector3(0, 1, -30);     // what the crosshair is over, set by the camera every frame
+
+function enter(state, phase = '') {
+  gun.state = state;
+  gun.phase = phase;
+  gun.time = 0;
+  gun.inserted = gun.clacked = false;
+}
+
+function resetGun() {
+  Object.assign(gun, { drawn: true, state: 'ready', phase: '', time: 0, tube: CONFIG.tubeSize, chamber: 1,
+    reserve: CONFIG.startReserve, spent: false, combatTimer: 0, cooldown: 0, aiming: false, combat: false,
+    sprinting: false, wantReload: false, reloadBuffer: 0, wantHolster: false, inserted: false, clacked: false });
+  trigger.queued = 0;
+}
+
+function startPump() {
+  enter('pump');
+  sfx.pumpBack();
+}
+
+// One pass per physics step. `sprintIntent` is true while the player is running with the sprint button held.
+function updateGun(dt, sprintIntent) {
+  const fireHeld = trigger.mouse || held('KeyF') || pad.fireHeld;
+  const aimHeld = sights.mouse || pad.aimHeld;
+  trigger.queued = Math.max(0, trigger.queued - dt);
+  const wantsFire = fireHeld || trigger.queued > 0;
+  gun.time += dt;
+  gun.cooldown = Math.max(0, gun.cooldown - dt);
+  gun.combatTimer = Math.max(0, gun.combatTimer - dt);
+  if (gun.wantReload) { gun.reloadBuffer = 0.5; gun.wantReload = false; }
+  gun.reloadBuffer = Math.max(0, gun.reloadBuffer - dt);
+
+  // Sprinting needs both hands, so the aim button wins, and the action can't be worked on the run
+  const working = gun.state === 'fire' || gun.state === 'pump';
+  gun.sprinting = sprintIntent && !(aimHeld && gun.drawn) && !working;
+  if (gun.sprinting) {
+    gun.combatTimer = 0;
+    if (gun.state === 'reload') enter('ready');
+  }
+
+  // Slinging the gun and drawing it again
+  if (gun.wantHolster && gun.state !== 'draw' && gun.state !== 'holster' && !working) {
+    enter(gun.drawn ? 'holster' : 'draw');
+    gun.combatTimer = 0;
+    sfx.draw();
+  }
+  gun.wantHolster = false;
+  if (!gun.drawn && gun.state === 'ready' && (wantsFire || aimHeld || gun.reloadBuffer > 0)) {
+    enter('draw');                                        // reaching for the trigger draws the gun first
+    trigger.queued = 0;
+    sfx.draw();
+  }
+
+  switch (gun.state) {
+    case 'draw':
+      if (gun.time >= TIMING.draw) { gun.drawn = true; enter('ready'); }
+      break;
+    case 'holster':
+      if (gun.time >= TIMING.draw) { gun.drawn = false; enter('ready'); }
+      break;
+    case 'fire':
+      if (gun.time >= TIMING.recoil) startPump();
+      break;
+    case 'pump':
+      if (gun.spent && gun.time >= 0.12) { gun.spent = false; ejectCasing(); }
+      if (!gun.clacked && gun.time >= TIMING.pump - 0.07) { gun.clacked = true; sfx.pumpForward(); }
+      if (gun.time >= TIMING.pump) {
+        if (gun.chamber === 0 && gun.tube > 0) { gun.tube--; gun.chamber = 1; }
+        enter('ready');
+      }
+      break;
+    case 'reload':
+      updateReload();
+      break;
+  }
+
+  // Trigger. Pulling it mid-reload stops the reload, as long as there is a shell in the chamber.
+  if (gun.drawn && wantsFire && gun.cooldown <= 0 && (gun.state === 'ready' || gun.state === 'reload')) {
+    if (gun.chamber === 1) shoot();
+    else if (gun.state === 'ready') dryFire();
+  }
+  // Reload on request
+  if (gun.reloadBuffer > 0 && gun.drawn && gun.state === 'ready' && !gun.sprinting) {
+    gun.reloadBuffer = 0;
+    if (gun.tube < CONFIG.tubeSize && gun.reserve > 0) enter('reload', 'start');
+  }
+
+  const free = gun.state !== 'reload' && gun.state !== 'draw' && gun.state !== 'holster';
+  gun.aiming = gun.drawn && aimHeld && free && !gun.sprinting;
+  gun.combat = gun.drawn && (gun.aiming || gun.combatTimer > 0) && !gun.sprinting && gun.state !== 'holster';
+}
+
+function updateReload() {
+  if (gun.phase === 'start') {
+    if (gun.time >= TIMING.reloadStart) enter('reload', 'shell');
+  } else if (gun.phase === 'shell') {
+    if (!gun.inserted && gun.time >= TIMING.insertAt) {      // the shell goes into the tube
+      gun.inserted = true;
+      gun.tube++;
+      gun.reserve--;
+      sfx.insert();
+    }
+    if (gun.time >= TIMING.reloadShell) {
+      enter('reload', gun.tube < CONFIG.tubeSize && gun.reserve > 0 ? 'shell' : 'end');
+    }
+  } else if (gun.time >= TIMING.reloadEnd) {
+    if (gun.chamber === 0 && gun.tube > 0) startPump();     // work the action to chamber the first shell
+    else enter('ready');
+  }
+}
+
+function dryFire() {
+  gun.cooldown = 0.35;
+  gun.dryClicks++;
+  trigger.queued = 0;
+  gun.combatTimer = CONFIG.combatTime;
+  sfx.dry();
+  if (gun.tube > 0) startPump();                            // shells in the tube: pump one into the chamber
+  else if (gun.reserve > 0) enter('reload', 'start');
+}
+
+// ── Firing ──
+const _muzzle = new THREE.Vector3(), _aim = new THREE.Vector3(), _side = new THREE.Vector3(), _up = new THREE.Vector3();
+const _pellet = new THREE.Vector3(), _end = new THREE.Vector3(), _spot = new THREE.Vector3();
+const pelletRay = new THREE.Ray();
+
+function shoot() {
+  gun.chamber = 0;
+  gun.spent = true;
+  gun.shots++;
+  enter('fire');
+  gun.combatTimer = CONFIG.combatTime;
+  trigger.queued = 0;
+  fx.shotTime = 0;
+  anim.shotTime = 0;
+  anim.flash = 0.07;
+  flash.sprite.material.rotation = Math.random() * 6.28;
+  rumble(1);
+  sfx.shot();
+
+  // The pellets leave the muzzle and fly towards whatever the crosshair is over
+  const weapon = model.bones.Weapon;
+  weapon.updateWorldMatrix(true, false);
+  _muzzle.copy(MUZZLE).applyMatrix4(weapon.matrixWorld);
+  _aim.subVectors(aimPoint, _muzzle).normalize();
+  const spread = lerp(CONFIG.spreadHip, CONFIG.spreadAim, anim.aim)
+    * (player.crouching ? 0.85 : 1) * (1 + 0.3 * anim.move);
+  gun.lastHits = firePellets(_muzzle, _aim, spread);
+}
+
+function firePellets(origin, direction, spread) {
+  _side.set(0, 1, 0).cross(direction);
+  if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
+  _side.normalize();
+  _up.crossVectors(direction, _side);
+  let hits = 0;
+  for (let i = 0; i < CONFIG.pellets; i++) {
+    const angle = Math.random() * Math.PI * 2, radius = Math.tan(spread * Math.sqrt(Math.random()));
+    _pellet.copy(direction).addScaledVector(_side, Math.cos(angle) * radius)
+      .addScaledVector(_up, Math.sin(angle) * radius).normalize();
+    const hit = castPellet(origin, _pellet);
+    _end.copy(origin).addScaledVector(_pellet, hit ? hit.distance : 60);
+    tracerPositions.set([origin.x, origin.y, origin.z, _end.x, _end.y, _end.z], i * 6);
+    if (hit) {
+      hits++;
+      addImpact(hit.point, hit.normal);
+      const mesh = colliderMeshes[hit.index];
+      if (mesh.userData.flash !== undefined) mesh.userData.flash = 0.2;
+    }
+  }
+  tracers.lines.geometry.attributes.position.needsUpdate = true;
+  tracers.life = 0.1;
+  return hits;
+}
+
+// Nearest solid a pellet meets, with the normal of the face it struck
+function castPellet(origin, direction) {
+  pelletRay.set(origin, direction);
+  let best = null;
+  for (let i = 0; i < colliders.length; i++) {
+    const box = colliders[i];
+    if (box.containsPoint(origin) || !pelletRay.intersectBox(box, _spot)) continue;
+    const distance = _spot.distanceTo(origin);
+    if (distance > 80 || (best && distance >= best.distance)) continue;
+    best = { distance, index: i, point: _spot.clone() };
+  }
+  if (best) {
+    const box = colliders[best.index], p = best.point;
+    const faces = [[p.x - box.min.x, 'x', -1], [box.max.x - p.x, 'x', 1], [p.y - box.min.y, 'y', -1],
+      [box.max.y - p.y, 'y', 1], [p.z - box.min.z, 'z', -1], [box.max.z - p.z, 'z', 1]];
+    const [, axis, sign] = faces.reduce((a, b) => Math.abs(b[0]) < Math.abs(a[0]) ? b : a);
+    best.normal = new THREE.Vector3();
+    best.normal[axis] = sign;
+  }
+  return best;
+}
+
+// ─── 6c. Effects and sound: muzzle flash, tracers, impacts, shell casings ────
+const fx = { shotTime: 1e9 };
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// Muzzle flash: a glowing sprite and a short burst of light, both riding on the gun
+const flash = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const glow = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+  glow.addColorStop(0, 'rgba(255,255,240,1)');
+  glow.addColorStop(0.25, 'rgba(255,214,130,0.9)');
+  glow.addColorStop(0.6, 'rgba(255,140,50,0.35)');
+  glow.addColorStop(1, 'rgba(255,100,20,0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(255,232,180,0.9)';
+  g.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 + 0.2, len = i % 2 ? 40 : 60;
+    g.lineWidth = i % 2 ? 2 : 4;
+    g.beginPath();
+    g.moveTo(64, 64);
+    g.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  sprite.position.set(0, 0.045, 0.69);
+  sprite.scale.setScalar(0.45);
+  sprite.visible = false;
+  const light = new THREE.PointLight(0xffb060, 0, 6, 2);     // always in the scene, so no shader rebuilds
+  light.position.set(0, 0.07, 0.8);
+  model.bones.Weapon.add(sprite, light);
+  return { sprite, light };
+})();
+
+// Tracers: a thin streak for each pellet, fading in a moment
+const tracerPositions = new Float32Array(CONFIG.pellets * 6);
+const tracers = (() => {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(tracerPositions, 3));
+  const material = new THREE.LineBasicMaterial({ color: 0xffe0a8, transparent: true, opacity: 0, depthWrite: false });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.frustumCulled = false;
+  scene.add(lines);
+  return { lines, material, life: 0 };
+})();
+
+// Bullet holes and dust where pellets land. Old marks are recycled.
+const decals = (() => {
+  const geometry = new THREE.CircleGeometry(0.03, 10);
+  const material = new THREE.MeshBasicMaterial({ color: 0x24262a, transparent: true, opacity: 0.8,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return Array.from({ length: 60 }, () => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  });
+})();
+const puffs = Array.from({ length: 24 }, () => {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xd9d3c9, transparent: true, opacity: 0, depthWrite: false }));
+  mesh.visible = false;
+  scene.add(mesh);
+  return { mesh, velocity: new THREE.Vector3(), life: 0 };
+});
+let decalNext = 0, puffNext = 0;
+const _look = new THREE.Vector3();
+
+function addImpact(point, normal) {
+  const mark = decals[decalNext++ % decals.length];
+  mark.position.copy(point).addScaledVector(normal, 0.003);
+  mark.lookAt(_look.copy(point).add(normal));
+  mark.rotateZ(Math.random() * 6.28);
+  mark.scale.setScalar(rand(0.6, 1.5));
+  mark.visible = true;
+  if (Math.random() < 0.4) {
+    const puff = puffs[puffNext++ % puffs.length];
+    puff.mesh.position.copy(point).addScaledVector(normal, 0.02);
+    puff.velocity.copy(normal).multiplyScalar(rand(0.6, 1.4)).add(_look.set(rand(-0.3, 0.3), rand(0, 0.4), rand(-0.3, 0.3)));
+    puff.life = 0.5;
+    puff.mesh.visible = true;
+  }
+}
+
+// Spent shells, tumbling out of the ejection port
+const casings = (() => {
+  const geometry = new THREE.CylinderGeometry(0.0125, 0.0125, 0.05, 10);
+  const capGeometry = new THREE.CylinderGeometry(0.0133, 0.0133, 0.013, 10).translate(0, -0.0185, 0);
+  const red = new THREE.MeshStandardMaterial({ color: 0xc23b2e, roughness: 0.55 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd6ab52, roughness: 0.35, metalness: 0.55 });
+  return Array.from({ length: 8 }, () => {
+    const mesh = new THREE.Mesh(geometry, red);
+    mesh.add(new THREE.Mesh(capGeometry, brass));
+    mesh.castShadow = true;
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, velocity: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0 };
+  });
+})();
+let casingNext = 0;
+const _q = new THREE.Quaternion();
+
+function ejectCasing() {
+  const weapon = model.bones.Weapon;
+  weapon.updateWorldMatrix(true, false);
+  weapon.getWorldQuaternion(_q);
+  const shell = casings[casingNext++ % casings.length];
+  shell.mesh.position.set(-0.03, 0.035, 0.09).applyMatrix4(weapon.matrixWorld);
+  shell.mesh.quaternion.copy(_q);
+  shell.velocity.set(-rand(1.6, 2.6), rand(1.3, 2.0), -rand(0.1, 0.6)).applyQuaternion(_q);
+  shell.spin.set(rand(-14, 14), rand(-14, 14), rand(-14, 14));
+  shell.life = 4;
+  shell.mesh.visible = true;
+}
+
+function updateEffects(dt) {
+  fx.shotTime += dt;
+  // flash lasts about 60 ms
+  const lit = anim.flash > 0;
+  flash.sprite.visible = lit;
+  flash.light.intensity = lit ? 9 * (anim.flash / 0.07) : 0;
+  anim.flash = Math.max(0, anim.flash - dt);
+
+  tracers.life = Math.max(0, tracers.life - dt);
+  tracers.material.opacity = 0.85 * clamp(tracers.life / 0.1, 0, 1);
+
+  for (const puff of puffs) {
+    if (puff.life <= 0) continue;
+    puff.life -= dt;
+    puff.mesh.visible = puff.life > 0;
+    puff.mesh.position.addScaledVector(puff.velocity, dt);
+    puff.velocity.multiplyScalar(Math.max(0, 1 - 2.5 * dt));
+    puff.mesh.scale.setScalar(0.6 + 3 * (1 - puff.life / 0.5));
+    puff.mesh.material.opacity = 0.45 * clamp(puff.life / 0.5, 0, 1);
+  }
+  for (const shell of casings) {
+    if (shell.life <= 0) continue;
+    shell.life -= dt;
+    shell.mesh.visible = shell.life > 0;
+    shell.velocity.y -= 12 * dt;
+    shell.mesh.position.addScaledVector(shell.velocity, dt);
+    shell.mesh.rotateX(shell.spin.x * dt);
+    shell.mesh.rotateZ(shell.spin.z * dt);
+    const p = shell.mesh.position;
+    if (p.y < 0.014 && Math.abs(p.x) < 20 && Math.abs(p.z) < 20) {          // lands on the platform
+      p.y = 0.014;
+      shell.velocity.y *= -0.35;
+      shell.velocity.x *= 0.6;
+      shell.velocity.z *= 0.6;
+      shell.spin.multiplyScalar(0.5);
+      if (Math.abs(shell.velocity.y) < 0.4) { shell.velocity.set(0, 0, 0); shell.spin.set(0, 0, 0); }
+    }
+  }
+  // targets flash when hit
+  for (const board of targets) {
+    board.userData.flash = Math.max(0, board.userData.flash - dt);
+    const m = board.userData.faceMaterial;
+    m.emissive.setRGB(1, 0.55, 0.2);
+    m.emissiveIntensity = board.userData.flash * 4;
+  }
+}
+
+// ── Sound: everything is synthesised, so there are no audio files to load ──
+const audio = { ctx: null, master: null, noise: null, muted: false };
+function wakeAudio() {
+  if (audio.ctx) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    audio.ctx = ctx;
+    audio.master = ctx.createGain();
+    audio.master.gain.value = 0.4;
+    audio.master.connect(ctx.destination);
+    audio.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = audio.noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  } catch { audio.ctx = null; }
+}
+const sound = () => {
+  if (!audio.ctx || audio.muted) return null;
+  if (audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {});
+  return audio.ctx;
+};
+// A burst of noise, shaped by a filter and a fading volume
+function burst(ctx, { start = 0, length = 0.1, type = 'bandpass', from = 2000, to = from, gain = 0.5, q = 1 }) {
+  const t = ctx.currentTime + start;
+  const source = ctx.createBufferSource();
+  source.buffer = audio.noise;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.Q.value = q;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + length);
+  const volume = ctx.createGain();
+  volume.gain.setValueAtTime(gain, t);
+  volume.gain.exponentialRampToValueAtTime(0.001, t + length);
+  source.connect(filter).connect(volume).connect(audio.master);
+  source.start(t, Math.random() * 0.5);
+  source.stop(t + length + 0.02);
+}
+function tone(ctx, { start = 0, length = 0.2, type = 'sine', from = 140, to = 40, gain = 0.8 }) {
+  const t = ctx.currentTime + start;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + length);
+  const volume = ctx.createGain();
+  volume.gain.setValueAtTime(gain, t);
+  volume.gain.exponentialRampToValueAtTime(0.001, t + length);
+  osc.connect(volume).connect(audio.master);
+  osc.start(t);
+  osc.stop(t + length + 0.02);
+}
+const sfx = {
+  shot() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.45, type: 'lowpass', from: 5000, to: 250, gain: 1 });
+    burst(ctx, { length: 0.12, type: 'highpass', from: 1500, gain: 0.5 });
+    tone(ctx, { length: 0.3, from: 140, to: 38, gain: 0.9 });
+  },
+  pumpBack() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.05, from: 900, gain: 0.7, q: 2 });
+    tone(ctx, { length: 0.08, type: 'triangle', from: 1800, to: 1300, gain: 0.12 });
+  },
+  pumpForward() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.04, from: 1500, gain: 0.8, q: 2 });
+    burst(ctx, { start: 0.05, length: 0.05, from: 700, gain: 0.7, q: 2 });
+    tone(ctx, { length: 0.1, type: 'triangle', from: 2200, to: 1500, gain: 0.14 });
+  },
+  insert() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.03, from: 2600, gain: 0.6, q: 3 });
+    burst(ctx, { start: 0.04, length: 0.025, from: 1800, gain: 0.35, q: 3 });
+  },
+  dry() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.02, from: 3200, gain: 0.6, q: 4 });
+  },
+  draw() {
+    const ctx = sound();
+    if (!ctx) return;
+    burst(ctx, { length: 0.18, type: 'bandpass', from: 600, to: 1200, gain: 0.25, q: 0.8 });
+    burst(ctx, { start: 0.2, length: 0.04, from: 1200, gain: 0.5, q: 2 });
+  },
+};
+
+// ─── 7. Animation state, camera, HUD ─────────────────────────────────────────
+const anim = {
+  time: 0, cycle: 0, move: 0, walk: 0, run: 0, crouch: 0, air: 0, vy: 0, land: 0, landTime: 1, landStrength: 0,
+  moveAngle: 0, legYaw: 0, strafe: 0,                      // travel direction against the way the body faces
+  draw: 1, combat: 0, aim: 0, aimYaw: 0, aimPitch: 0,      // the gun: carried, raised, looking down the sights
+  fire: 0, shotTime: 1e9, pump: 0, rl: 0, rlK: 0, rlHand: 0, flash: 0,
+};
+const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+
+function animate(dt) {
+  const speed = Math.hypot(player.velocity.x, player.velocity.z);
+  const sprinting = (speed - CONFIG.jogSpeed) / (CONFIG.sprintSpeed - CONFIG.jogSpeed);
+  anim.time += dt;
+  anim.move = damp(anim.move, clamp(speed / 0.8, 0, 1), 12, dt);
+  if (speed > 0.3) {                 // which way we travel, compared with the way the body faces (left is positive)
+    const c = Math.cos(player.yaw), s = Math.sin(player.yaw);
+    const theta = Math.atan2(player.velocity.x * c - player.velocity.z * s, player.velocity.x * s + player.velocity.z * c);
+    anim.moveAngle += wrapAngle(theta - anim.moveAngle) * (1 - Math.exp(-14 * dt));
+  }
+  anim.strafe = damp(anim.strafe, gun.combat ? 1 : 0, 12, dt);
+  const legTarget = speed > 0.3 ? legWarp(anim.moveAngle) * anim.strafe : 0;
+  anim.legYaw += wrapAngle(legTarget - anim.legYaw) * (1 - Math.exp(-10 * dt));
+  if (speed > 0.2) {                 // keep the last gait while coming to a stop
+    const walking = player.crouching ? 0 : (CONFIG.jogSpeed - speed) / (CONFIG.jogSpeed - CONFIG.walkSpeed);
+    anim.walk = damp(anim.walk, clamp(walking, 0, 1), 10, dt);
+  }
+  anim.run = damp(anim.run, clamp(sprinting, 0, 1), 10, dt);
+  anim.crouch = damp(anim.crouch, player.crouching ? 1 : 0, 14, dt);
+  anim.air = damp(anim.air, player.grounded ? 0 : 1, 18, dt);
+  if (!player.grounded) anim.vy = player.velocity.y;
+  // The stride advances with distance travelled, so planted feet stay put.
+  if (player.grounded) anim.cycle = (anim.cycle + speed * dt / strideFor(anim)) % 1;
+  anim.landTime += dt;
+  anim.land = anim.landStrength * landCurve(anim.landTime / 0.32);
+
+  // The gun
+  anim.draw = gun.state === 'draw' ? gun.time / TIMING.draw : gun.state === 'holster' ? 1 - gun.time / TIMING.draw : gun.drawn ? 1 : 0;
+  anim.draw = clamp(anim.draw, 0, 1);
+  anim.combat = damp(anim.combat, gun.combat ? 1 : 0, 10, dt);
+  anim.aim = damp(anim.aim, gun.aiming ? 1 : 0, 13, dt);
+  anim.shotTime += dt;
+  anim.fire = kickCurve(anim.shotTime / TIMING.recoil);
+  anim.pump = gun.state === 'pump' ? pumpCurve(gun.time / TIMING.pump) : 0;
+  const reloading = gun.state === 'reload';
+  anim.rl = damp(anim.rl, reloading ? 1 : 0, 11, dt);
+  anim.rlHand = damp(anim.rlHand, reloading && gun.phase !== 'end' ? 1 : 0, 13, dt);
+  anim.rlK = reloading && gun.phase === 'shell' ? clamp(gun.time / TIMING.reloadShell, 0, 1) : 0;
+  // Aim the gun at the crosshair target: the upper body leads and the legs follow
+  const at = model.group.position;
+  const dx = aimPoint.x - at.x, dy = aimPoint.y - (at.y + 0.75 * player.height), dz = aimPoint.z - at.z;
+  const k = 1 - Math.exp(-25 * dt);
+  anim.aimYaw += wrapAngle(clamp(wrapAngle(Math.atan2(dx, dz) - player.yaw), -1.3, 1.3) - anim.aimYaw) * k;
+  anim.aimPitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.1, 1.1) - anim.aimPitch) * k;
+
+  view.sightOn = view.sight && gun.aiming && anim.aim > 0.85;
+  applyPose(model, anim);
+  model.bones.Neck.scale.setScalar(view.sightOn ? 0.001 : 1);   // keep the head out of the sight picture
+}
+
+const ray = new THREE.Ray(), hit = new THREE.Vector3(), target = new THREE.Vector3(), away = new THREE.Vector3();
+const shoulder = new THREE.Vector3(), forward = new THREE.Vector3();
+let lens = { fov: 60, near: 0.1 };
+function setLens(fov, near) {
+  if (Math.abs(lens.fov - fov) < 0.01 && lens.near === near) return;
+  lens = { fov, near };
+  camera.fov = fov;
+  camera.near = near;
+  camera.updateProjectionMatrix();
+}
+
+function updateCamera(dt, feet) {
+  const ads = anim.aim, armed = gun.drawn ? 1 : 0;
+  view.height = damp(view.height, player.crouching ? 1.1 : 1.45, 10, dt);
+  if (view.recentreTo !== null) {
+    const off = view.recentreTo - view.yaw;
+    const turn = Math.atan2(Math.sin(off), Math.cos(off));
+    view.yaw += turn * (1 - Math.exp(-12 * dt));
+    if (Math.abs(turn) < 0.01) view.recentreTo = null;
+  }
+  // Over the right shoulder, closer in while aiming
+  shoulder.set(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
+  target.copy(feet).y += view.height + 0.05 * ads;
+  target.addScaledVector(shoulder, ads * 0.55 + (1 - ads) * 0.2 * armed);
+  away.setFromSphericalCoords(1, Math.PI / 2 - view.pitch, view.yaw);
+  const wanted = lerp(view.distance, Math.min(view.distance, 2.7), ads);
+
+  // Pull the camera in if something solid is between it and the character
+  let limit = wanted;
+  ray.set(target, away);
+  for (const solid of colliders) {
+    if (ray.intersectBox(solid, hit)) limit = Math.min(limit, Math.max(0.4, hit.distanceTo(target) - 0.25));
+  }
+  view.actual = limit < view.actual ? limit : damp(view.actual, limit, 8, dt);
+  camera.position.copy(target).addScaledVector(away, view.actual);
+  camera.lookAt(target);
+  setLens(lerp(60, 46, ads), 0.1);
+
+  // What the crosshair is over. The gun points here, and so do the pellets.
+  forward.copy(away).negate();
+  ray.set(camera.position, forward);
+  let reach = 70;
+  for (const solid of colliders) {
+    if (ray.intersectBox(solid, hit)) reach = Math.min(reach, hit.distanceTo(camera.position));
+  }
+  aimPoint.copy(camera.position).addScaledVector(forward, Math.max(reach, view.actual + 2.5));
+
+  // Looking along the barrel instead, from just behind the rear sight
+  if (view.sightOn) {
+    const weapon = model.bones.Weapon;
+    model.group.updateMatrixWorld(true);
+    camera.position.set(0, 0.082, -0.16).applyMatrix4(weapon.matrixWorld);
+    weapon.getWorldQuaternion(camera.quaternion).multiply(FLIP);
+    setLens(48, 0.03);
+  }
+}
+
+const help = document.getElementById('help');
+const statusLine = document.getElementById('status');
+const padLine = document.getElementById('pad-state');
+const hint = document.getElementById('hint');
+const hud = {
+  card: document.getElementById('hud'), count: document.getElementById('ammo-count'),
+  reserve: document.getElementById('ammo-reserve'), shells: [...document.querySelectorAll('#shells i')],
+  state: document.getElementById('weapon-state'), cross: document.getElementById('crosshair'),
+};
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+function updateStatus() {
+  const speed = Math.hypot(player.velocity.x, player.velocity.z);
+  const state = !player.grounded ? (player.velocity.y > 0 ? 'Jumping' : 'Falling')
+    : player.crouching ? (!wantsCrouch() ? 'Crouching (no headroom)' : speed > 0.15 ? 'Crouch walking' : 'Crouching')
+    : speed > CONFIG.jogSpeed + 0.3 ? 'Sprinting' : speed > 2.4 ? 'Jogging' : speed > 0.15 ? 'Walking' : 'Idle';
+  setText(statusLine, `${state}${gun.aiming ? ' · aiming' : ''} · ${speed.toFixed(1)} m/s`);
+
+  const padText = pad.blocked ? 'Controllers are blocked in this preview. Open the file in your browser.'
+    : pad.name ? `Controller: ${pad.name}` : 'Controller: press any button to connect';
+  setText(padLine, padText);
+
+  // Ammo and what the gun is doing
+  setText(hud.count, `${gun.tube}+${gun.chamber}`);
+  setText(hud.reserve, `/ ${gun.reserve}`);
+  hud.shells.forEach((shell, i) => {                         // the first is the chamber, the rest are the tube
+    const filled = i === 0 ? gun.chamber === 1 : i <= gun.tube;
+    if (shell.classList.contains('on') !== filled) shell.classList.toggle('on', filled);
+  });
+  const empty = gun.chamber + gun.tube === 0;
+  setText(hud.state, !gun.drawn ? (gun.state === 'draw' ? 'Drawing' : 'Slung · Q to draw')
+    : gun.state === 'holster' ? 'Slinging'
+    : gun.state === 'reload' ? 'Reloading'
+    : gun.state === 'pump' ? 'Pumping'
+    : empty ? (gun.reserve > 0 ? 'Empty · R to reload' : 'Out of shells')
+    : gun.chamber === 0 ? 'Pump to chamber' : 'Ready');
+  hud.state.classList.toggle('warn', gun.drawn && empty);
+
+  // Crosshair: grows with the spread of the pellets
+  const showCross = gun.drawn && anim.combat > 0.3 && gun.state !== 'reload' && !view.sightOn;
+  hud.cross.hidden = !showCross;
+  if (showCross) {
+    const spread = lerp(CONFIG.spreadHip, CONFIG.spreadAim, anim.aim) * (1 + 0.3 * anim.move);
+    const px = Math.tan(spread) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2;
+    hud.cross.style.setProperty('--r', `${clamp(px, 6, 160).toFixed(1)}px`);
+  }
+
+  const mouseText = lockFailed ? 'Mouse capture is blocked here. Drag to look, click or press F to fire, hold the right button to aim.'
+    : 'Click the view to capture the mouse. Esc releases it.';
+  hint.hidden = !!document.pointerLockElement || pad.inUse;
+  setText(hint, mouseText);
+}
+
+// ─── 8. Model export (.glb with animation clips) ─────────────────────────────
+function createClips(rig) {
+  const jumpSpeed = Math.sqrt(2 * CONFIG.gravity * CONFIG.jumpHeight);
+  const gaitSeconds = (speed, pose) => strideLength(pose.run ?? 0, pose.crouch ?? 0, pose.walk ?? 0) * stepScale(pose) / speed;
+
+  // Moving and standing, without the gun drawn. The same set is repeated carrying the shotgun.
+  const locomotion = [
+    // name, length in seconds, pose at k (0..1 through the clip)
+    ['Idle', 3, k => ({ time: k * 3 }), 15],
+    ['Walk', gaitSeconds(CONFIG.walkSpeed, { walk: 1 }), k => ({ cycle: k, move: 1, walk: 1 })],
+    ['Jog', gaitSeconds(CONFIG.jogSpeed, {}), k => ({ cycle: k, move: 1 })],
+    ['Sprint', gaitSeconds(CONFIG.sprintSpeed, { run: 1 }), k => ({ cycle: k, move: 1, run: 1 })],
+    ['CrouchIdle', 3, k => ({ time: k * 3, crouch: 1 }), 15],
+    ['CrouchWalk', gaitSeconds(CONFIG.crouchSpeed, { crouch: 1 }), k => ({ cycle: k, move: 1, crouch: 1 })],
+    ['Jump', jumpSpeed / CONFIG.gravity, k => ({ air: Math.min(1, k * 3), vy: jumpSpeed * (1 - k) })],
+    ['Fall', 0.5, () => ({ air: 1, vy: -8 })],
+    ['Land', 0.32, k => ({ land: 0.8 * landCurve(k) })],
+  ];
+  const carried = { draw: 1 }, raised = { draw: 1, combat: 1 }, aimed = { draw: 1, combat: 1, aim: 1 };
+  const aimWalk = { walk: 0.9 };
+  const left = { moveAngle: Math.PI / 2, legYaw: legWarp(Math.PI / 2) };
+  const right = { moveAngle: -Math.PI / 2, legYaw: legWarp(-Math.PI / 2) };
+  const back = { moveAngle: Math.PI, legYaw: 0 };
+  const stepping = (extra, k) => ({ ...aimed, cycle: k, move: 1, ...extra });
+
+  const clips = [
+    ...locomotion,
+    ...locomotion.map(([name, seconds, pose, fps]) => [`Gun_${name}`, seconds, k => ({ ...carried, ...pose(k) }), fps]),
+
+    // Aiming down the sights: standing, walking in every direction, crouching, looking up and down
+    ['Aim_Idle', 3, k => ({ ...aimed, time: k * 3 }), 15],
+    ['Aim_Walk', gaitSeconds(CONFIG.aimSpeed, aimWalk), k => stepping(aimWalk, k)],
+    ['Aim_WalkBack', gaitSeconds(CONFIG.aimSpeed, { ...aimWalk, ...back }), k => stepping({ ...aimWalk, ...back }, k)],
+    ['Aim_StrafeLeft', gaitSeconds(CONFIG.aimSpeed, { ...aimWalk, ...left }), k => stepping({ ...aimWalk, ...left }, k)],
+    ['Aim_StrafeRight', gaitSeconds(CONFIG.aimSpeed, { ...aimWalk, ...right }), k => stepping({ ...aimWalk, ...right }, k)],
+    ['Aim_CrouchIdle', 3, k => ({ ...aimed, time: k * 3, crouch: 1 }), 15],
+    ['Aim_CrouchWalk', gaitSeconds(CONFIG.aimCrouchSpeed, { crouch: 1 }), k => stepping({ crouch: 1 }, k)],
+    ['Aim_Up', 0.5, () => ({ ...aimed, aimPitch: 0.6 }), 10],
+    ['Aim_Down', 0.5, () => ({ ...aimed, aimPitch: -0.6 }), 10],
+
+    // Shooting and working the pump, from the hip and from the shoulder
+    ['Fire_Hip', 0.35, k => ({ ...raised, fire: kickCurve(k * 0.35 / TIMING.recoil) })],
+    ['Fire_Aim', 0.35, k => ({ ...aimed, fire: kickCurve(k * 0.35 / TIMING.recoil) })],
+    ['Pump', TIMING.pump, k => ({ ...raised, pump: pumpCurve(k) })],
+    ['Pump_Aim', TIMING.pump, k => ({ ...aimed, pump: pumpCurve(k) })],
+
+    // Reloading, one shell at a time: Reload_Start, Reload_Shell once per shell, Reload_End
+    ['Reload_Start', TIMING.reloadStart, k => ({ ...carried, rl: smooth(k), rlHand: smooth(k) })],
+    ['Reload_Shell', TIMING.reloadShell, k => ({ ...carried, rl: 1, rlHand: 1, rlK: k })],
+    ['Reload_End', TIMING.reloadEnd, k => ({ ...carried, rl: 1 - smooth(k), rlHand: 1 - smooth(k) })],
+
+    // Pulling the gun from the back into the hands, and slinging it again
+    ['Equip', TIMING.draw, k => ({ draw: k })],
+    ['Holster', TIMING.draw, k => ({ draw: 1 - k })],
+  ];
+
+  // Bones that turn. The gun's pump and the loose shell only slide or appear.
+  const turning = rig.skeleton.bones.filter(b => !['Root', 'Pump', 'ShellProp'].includes(b.name));
+  const b = rig.bones;
+
+  return clips.map(([name, duration, poseAt, fps = 30]) => {
+    const frames = Math.max(1, Math.round(duration * fps));
+    const times = [], hips = [], neck = [], weapon = [], pump = [], shell = [], rotations = turning.map(() => []);
+    for (let i = 0; i <= frames; i++) {
+      applyPose(rig, poseAt(i / frames));
+      times.push(i / frames * duration);
+      hips.push(...b.Hips.position.toArray());
+      neck.push(...b.Neck.position.toArray());
+      weapon.push(...b.Weapon.position.toArray());
+      pump.push(...b.Pump.position.toArray());
+      shell.push(...b.ShellProp.scale.toArray());
+      turning.forEach((bone, j) => rotations[j].push(...bone.quaternion.toArray()));
+    }
+    const clip = new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('Hips.position', times, hips),
+      new THREE.VectorKeyframeTrack('Neck.position', times, neck),
+      new THREE.VectorKeyframeTrack('Weapon.position', times, weapon),
+      new THREE.VectorKeyframeTrack('Pump.position', times, pump),
+      new THREE.VectorKeyframeTrack('ShellProp.scale', times, shell),
+      ...turning.map((bone, j) => new THREE.QuaternionKeyframeTrack(`${bone.name}.quaternion`, times, rotations[j])),
+    ]);
+    return clip.optimize();
+  });
+}
+
+function exportGLB() {
+  const rig = createCharacter();                              // a clean copy, not the one in play
+  const animations = createClips(rig);
+  applyPose(rig, { draw: 1 });                                // saved standing with the shotgun in its hands
+  const out = new THREE.Scene();
+  out.name = 'Character';
+  out.add(rig.root, ...rig.meshes);
+  return new GLTFExporter().parseAsync(out, { binary: true, animations });
+}
+
+document.getElementById('export').addEventListener('click', async e => {
+  e.currentTarget.blur();                                     // so Space doesn't press it again
+  const blob = new Blob([await exportGLB()], { type: 'model/gltf-binary' });
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'character.glb' });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+// ─── 9. Main loop ────────────────────────────────────────────────────────────
+const STEP = 1 / 120;                                         // fixed physics rate
+const feet = new THREE.Vector3();
+let accumulator = 0, last = performance.now();
+
+function render(dt) {
+  feet.lerpVectors(player.previous, player.position, accumulator / STEP);
+  model.group.position.copy(feet);
+  model.group.rotation.y = player.yaw;
+  animate(dt);
+  updateCamera(dt, feet);
+  updateEffects(dt);
+  sun.position.copy(feet).add(SUN_OFFSET);
+  sun.target.position.copy(feet);
+  updateStatus();
+  renderer.render(scene, camera);
+}
+
+function update(dt) {                                         // one displayed frame
+  pollGamepad(dt);
+  accumulator += dt;
+  while (accumulator >= STEP) {
+    step(STEP);
+    accumulator -= STEP;
+  }
+  render(dt);
+}
+
+renderer.setAnimationLoop(now => {
+  const dt = clamp((now - last) / 1000, 0, 0.1);              // don't leap ahead after a stall
+  last = now;
+  update(dt);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / Math.max(1, innerHeight);
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+document.getElementById('loading').remove();
+
+// For tinkering from the browser console. A low ceiling to crouch under, for example:
+//   game.addBox({ z: -4, y: 1.4, width: 3, height: 0.4, depth: 2 })
+window.game = { CONFIG, player, pad, view, anim, gun, aimPoint, trigger, sights, TIMING, targets, audio, model, colliders, addBox,
+  fx: { casings, decals, puffs, tracers, tracerPositions, flash }, MUZZLE,
+  respawn, step, update, render, renderer, scene, camera, applyPose, createClips, exportGLB };
+</script>
+</body>
+</html>
