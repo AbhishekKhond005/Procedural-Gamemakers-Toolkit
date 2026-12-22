@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Maker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="scene" aria-label="3D world"></main>
+<header class="panel">
+ <h1><svg viewBox="0 0 32 32" class="brand"><path fill="#36a68e" d="m1 21 15-8 15 8-15 9z"/><path fill="#182b32" d="m1 17 15-8 15 8-15 9z"/><path fill="#63e9ba" d="m1 15 15-8 15 8-15 9z"/><path fill="#182b32" d="m1 11 15-8 15 8-15 9z"/><path fill="#bcfbe0" d="m1 9 15-8 15 8-15 9z"/></svg>World Maker</h1>
+ <label><select id="maps" aria-label="Map from map-maker/maps"></select>
+ <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label>
+ <button id="open" title="Open map files" aria-label="Open map files"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg><span>Open map</span></button>
+ <input id="files" type="file" accept=".json,application/json" multiple hidden>
+</header>
+<nav class="panel">
+ <button id="viewMode" hidden title="Switch camera (V)" aria-keyshortcuts="V">Third person (V)</button>
+ <button id="walk" title="First person (P)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="M5 13l3-5 5-1 3 5 4 1m-7-6-3 8 5 2 1 5m-6-7-2 5-4 2"/></svg><span>Walk</span></button>
+ <button id="shops" hidden title="Visit the next jewelry shop"><svg viewBox="0 0 24 24"><path d="M3 9l4-5h10l4 5-9 11zM3 9h18M9 9l3-5 3 5-3 11z"/></svg><span>Shops</span></button>
+ <button id="buildings" title="Frame buildings (B)"><svg viewBox="0 0 24 24"><path d="M3 21V4h11v17m0-11h7v11M1 21h22M7 8h3m-3 4h3m-3 4h3"/></svg>Buildings</button>
+ <button id="full" title="Fit map (F)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>Full map</button>
+ <button id="time" data-preset="sunny" title="Switch to Evening (N)" aria-keyshortcuts="N">
+  <svg class="evening" viewBox="0 0 24 24"><path d="M2 16h20M5 20h14M7 16a5 5 0 0 1 10 0M12 3v4m-9 0 3 3m15-3-3 3"/></svg>
+  <svg class="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
+  <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+  <span>Sunny Day</span>
+ </button>
+</nav>
+<aside class="panel">
+ <canvas id="overview" width="444" height="284" title="Click to move across the map" aria-label="Map overview"></canvas>
+ <div id="stats"></div>
+</aside>
+<div class="panel" id="help">Drag to orbit <b>·</b> Right-drag to pan <b>·</b> Scroll to zoom <b>·</b> Click doors</div>
+<section>
+ <button id="north" class="panel" title="Face north"><svg viewBox="0 0 40 40"><text x="20" y="10">N</text><path d="M20 12 12 33 20 28Z" fill="#69ebbf"/><path d="M20 12 28 33 20 28Z" fill="white"/></svg></button>
+ <div class="panel"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button></div>
+</section>
+<div id="message" class="panel" role="status">Building world…</div>
+<div id="aim" hidden></div><div id="action" class="panel" hidden></div>
+<script src="maps.js"></script>
+<script src="world.js?v=b6e382875f41"></script>
+</body></html>

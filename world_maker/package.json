@@ -1,9 +1,0 @@
-{
-  "name":"world-maker",
-  "private":true,
-  "type":"module",
-  "scripts":{
-    "build":"node build.mjs",
-    "test":"node tests/walls.mjs && node tests/terrain.mjs && node tests/view.mjs"
-  }
-}

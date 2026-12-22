@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gable • House catalogue</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong><svg width="34" height="34" viewBox="0 0 32 32"><path fill="#da623f" d="M1 14 13 3l7 6V5h5v9l6 5h-5v10H6V14Z"/><path fill="white" d="M9 29V18l6-6 6 6v11h-4v-8h-4v8Z"/></svg>Gable</strong><span>House catalogue</span>
+<button id="save">Export JSON</button><button id="read">Import</button><input hidden id="file" type="file" accept=".json"></header>
+<main>
+<div class="bar"><select id="types" aria-label="House type"></select><span id="count"></span>
+<button id="settings" aria-expanded="false">Settings</button><button id="generate" class="primary">Generate</button></div>
+<section id="options" hidden><label>Batch seed <input id="seed" placeholder="Random" type="number" min="0" max="4294967295"></label><div id="rules"></div><small>Applies to the next batch. Bookmarked houses stay in your catalogue.</small></section>
+<div id="grid"></div><p id="status" role="status"></p>
+</main>
+<dialog id="viewer"><div class="bar"><b id="title"></b><button id="basement" hidden>Basement</button><button id="traffic" hidden>Hide traffic</button><button id="layout" hidden>Floor plan</button><button id="mode">Silhouette</button><button id="rear">Backyard</button><button id="time">Night</button><button id="reset">Reset view</button><button id="close" aria-label="Close">✕</button></div>
+<div id="stage"><div id="scene"></div><div id="map" hidden></div>
+ <div id="cargo" hidden><button id="inspectCargo">Container view</button><button id="moveCargo">Open cargo doors</button></div>
+</div>
+<footer><div id="colors"></div><select id="level" aria-label="Floor plan level" hidden></select>
+<div id="routeTest" hidden><select id="route" aria-label="Test a pump route"></select>
+<input id="distance" aria-label="Drive along route" type="range" min="0" max="1000" value="0" hidden></div>
+<small id="hint"></small><small id="stats"></small><div id="downloads" hidden><button id="vector">Polygon JSON</button><button id="png">PNG</button></div></footer></dialog>
+<script src="src/registry.js"></script>
+<script src="types/suburban.js"></script>
+<script src="types/apartments.js"></script>
+<script src="types/tenements.js"></script>
+<script src="types/petrol-pumps.js"></script>
+<script src="types/jewelry-shop-counteres.js"></script>
+<script src="types/construction-sites.js"></script>
+<!-- Load additional type scripts here, before the application. -->
+<script src="gable.js?v=b20ff6d1c4b6"></script></body></html>

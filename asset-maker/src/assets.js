@@ -1,0 +1,13 @@
+// Public API: import this module from any generator. No DOM or storage side effects.
+import './lamps.js'
+export {randomHydrant,patterns} from './hydrants.js'
+import './props/dumpsters.js'
+import './props/bins.js'
+import './props/boxes.js'
+import './props/bags.js'
+import './props/bollards.js'
+import './props/barrels.js'
+import './metro/lines.js'
+import './metro/train.js'
+import './metro/station.js'
+export * from './registry.js'

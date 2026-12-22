@@ -188,7 +188,7 @@ function addBox({ x = 0, y = 0, z = 0, width = 1, height = 1, depth = 1, materia
   return mesh;
 }
 
-// The flat grey platform, with a faint 1 m grid so movement is easy to read.
+// The flat grey platform, with a faint 1 m grid so movement is easy to read (each old square now spans 1.11 m).
 const tile = document.createElement('canvas');
 tile.width = tile.height = 128;
 const pen = tile.getContext('2d');
@@ -419,7 +419,12 @@ function createCharacter() {
   return { group, root, meshes, skeleton, bones: Object.fromEntries(bones.map(b => [b.name, b])) };
 }
 
+const METRE = 0.9; // Same scene units per metre as shared/units.js.
+const CHARACTER_SCALE = 1.03;
+for (const key of ["walkSpeed","jogSpeed","sprintSpeed","crouchSpeed","groundAcceleration","airAcceleration","jumpHeight","gravity","maxFallSpeed","radius","standHeight","crouchHeight","aimSpeed"]) CONFIG[key] *= METRE;
 const model = createCharacter();
+model.group.scale.setScalar(METRE * CHARACTER_SCALE);
+for (const key of ["radius","standHeight","crouchHeight"]) CONFIG[key] *= CHARACTER_SCALE;
 scene.add(model.group);
 
 // ─── 4. Procedural animation ─────────────────────────────────────────────────
@@ -1596,7 +1601,7 @@ function setLens(fov, near) {
 
 function updateCamera(dt, feet) {
   const ads = anim.aim, armed = gun.drawn ? 1 : 0;
-  view.height = damp(view.height, player.crouching ? 1.1 : 1.45, 10, dt);
+  view.height = damp(view.height, METRE * CHARACTER_SCALE * (player.crouching ? 1.1 : 1.45), 10, dt);
   if (view.recentreTo !== null) {
     const off = view.recentreTo - view.yaw;
     const turn = Math.atan2(Math.sin(off), Math.cos(off));
@@ -1656,7 +1661,7 @@ function updateStatus() {
   const state = !player.grounded ? (player.velocity.y > 0 ? 'Jumping' : 'Falling')
     : player.crouching ? (!wantsCrouch() ? 'Crouching (no headroom)' : speed > 0.15 ? 'Crouch walking' : 'Crouching')
     : speed > CONFIG.jogSpeed + 0.3 ? 'Sprinting' : speed > 2.4 ? 'Jogging' : speed > 0.15 ? 'Walking' : 'Idle';
-  setText(statusLine, `${state}${gun.aiming ? ' · aiming' : ''} · ${speed.toFixed(1)} m/s`);
+  setText(statusLine, `${state}${gun.aiming ? ' · aiming' : ''} · ${(speed / METRE).toFixed(1)} m/s`);
 
   const padText = pad.blocked ? 'Controllers are blocked in this preview. Open the file in your browser.'
     : pad.name ? `Controller: ${pad.name}` : 'Controller: press any button to connect';

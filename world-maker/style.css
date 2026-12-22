@@ -1,0 +1,65 @@
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#98bdca;color:#f5fcfe;font:14px "Segoe UI",Arial,sans-serif;--pad:22px;--ink:rgba(17,34,42,.95);--mint:#83f0c5}
+#scene,main canvas{display:block;width:100vw;height:100dvh}
+main canvas{cursor:grab}
+main canvas:active{cursor:grabbing}
+.panel{background:var(--ink);border:1px solid #ffffff25;box-shadow:0 5px 18px #1029332e,0 1px 3px #11283122;border-radius:15px}
+header,nav,aside,section,#help,#message{position:fixed}
+header,nav,h1,button,label,#stats{display:flex;align-items:center}
+header,nav{top:var(--pad);gap:4px;padding:6px}
+header,aside{left:var(--pad)}
+nav,section{right:var(--pad)}
+h1{font-size:18px;letter-spacing:-.55px;gap:10px;margin:0 4px 0 9px;padding-right:18px;border-right:1px solid #ffffff32;white-space:nowrap}
+svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.brand,#north svg{stroke:none;width:31px;height:31px}
+button,select{font:600 14px "Segoe UI",Arial,sans-serif;color:inherit;border:0;background:none;cursor:pointer;border-radius:10px;height:40px;padding:0 15px}
+button{justify-content:center;gap:8px}
+button:hover,select:hover,#north:hover{background-color:#37515b}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--mint)}
+button[aria-pressed=true]{background:var(--mint);color:#122d2c}
+#time{min-width:126px;color:#ffde92;background:#ffffff0f}
+#time:hover{background:#37515b}
+#time[data-preset=night]{color:#d3dfff}
+#time[data-preset=evening]{color:#ffb17c}
+#time:not([data-preset=sunny]) .sun,#time:not([data-preset=evening]) .evening,#time:not([data-preset=night]) .moon{display:none}
+body.night #overview{background:#142333}
+label{position:relative}
+select{appearance:none;min-width:140px;max-width:25vw;padding-right:34px;text-overflow:ellipsis}
+option{background:#192e36}
+label svg{position:absolute;right:10px;pointer-events:none;color:var(--mint)}
+#open{color:var(--mint);background:#ffffff0f}
+#open:hover{background:#ffffff20}
+aside,section,#help{bottom:var(--pad)}
+aside{padding:6px 6px 0}
+#overview{width:222px;height:142px;border-radius:10px;display:block;cursor:crosshair;background:#304c59}
+#stats{height:36px;justify-content:center;gap:8px;font-size:12px;font-weight:600;color:#d5e4e9}
+#stats:before{content:"";width:7px;height:7px;background:var(--mint);border-radius:50%}
+section{display:grid;gap:12px}
+section button{width:44px;height:44px;padding:0;font-weight:400;font-size:24px}
+#north{border-radius:50%;width:46px;height:46px}
+#north svg{width:39px;height:39px}
+#north text{fill:white;font-size:10px;text-anchor:middle;font-weight:700}
+#plus{border-bottom:1px solid #ffffff25;border-radius:14px 14px 0 0}
+#minus{border-radius:0 0 14px 14px}
+#help,#message{left:50%;transform:translateX(-50%);padding:11px 18px;font-size:13px}
+#help{white-space:nowrap;color:#deedf2;border-radius:25px}
+b{color:var(--mint);padding:0 7px}
+#message{top:45%;text-align:center;max-width:90vw}
+#message.error{color:#ffe3b3;top:110px}
+@media(max-width:950px){body{--pad:12px}#help,#open span{display:none}nav{top:78px}header{max-width:calc(100vw - 24px)}h1{font-size:16px;padding-right:9px}select{min-width:90px;max-width:34vw;padding-left:6px}#open{padding:0 10px}#overview{width:166px;height:106px}#stats{font-size:11px}}
+@media(max-height:470px){aside,#help{display:none}}
+@media(max-width:415px){nav button{padding:0 9px;gap:5px}#time{min-width:78px}#message.error{top:142px}}
+#aim,#action{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+#aim{border:2px solid white;background:#122d2c99;box-shadow:0 0 3px #000;border-radius:50%;width:8px;height:8px}
+#action{margin-top:42px;padding:8px 14px;color:#b4ffdc;font-weight:600}
+body.walking section,body.walking header,body.walking #full,body.walking #buildings{display:none}
+body.walking #overview{cursor:default}
+body.placing main canvas{cursor:crosshair}
+body.walking main canvas{cursor:move}
+body.placing #help,body.walking #help{display:block;bottom:16px;max-width:95vw;white-space:normal;text-align:center}
+@media(max-width:1240px){body nav{top:78px}body.walking nav{top:12px}body.walking aside,body.placing aside{bottom:82px}}
+@media(max-width:540px){body nav button{font-size:12px;padding:0 7px}body nav svg{display:none}#time{min-width:81px}}
+#shops[hidden],body.walking #shops,body.placing #shops,#viewMode[hidden]{display:none}
+#viewMode{color:var(--mint)}
+body.third #action{margin-top:-46px}

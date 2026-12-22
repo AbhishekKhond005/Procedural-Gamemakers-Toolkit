@@ -1,0 +1,43 @@
+I want to upgrade the visual look of my 3D procedural buildings and maps to remove the flat, glossy "plastic/toy" appearance and move toward a weathered, cohesive outdoor look—without adding extra storytelling props or supporting 3D meshes.
+
+Split the work cleanly between my two tools so nothing gets double-baked or fights shaders:
+- **Gable** (procedural asset generator) owns *asset-intrinsic* micro-detail, surface data, and geometry normals.
+- **World Maker** (map/environment builder) owns *scene-wide* lighting, atmosphere, macro world-space breakup, and cross-asset coherence.
+
+Apply the following planned changes:
+
+### 1. Gable (Asset-Intrinsic Material & Geometry Changes)
+*Files to inspect/update: `src/surfaces.js`, `src/model.js`, `src/fence.js`, `src/yard.js`, `src/optimize.js`, `types/suburban.js` (keep `src/view.js` strictly as a neutral inspection rig, not the target look).*
+
+1. **Per-plank color & value jitter (kill tiling):**
+   - Inject subtle per-board and per-tile hue, saturation, and value variation during mesh/surface assembly (`src/surfaces.js`, `src/fence.js`, `src/model.js`) using vertex colors or atlas UV offsets so adjacent planks, shingles, and fence boards don't share identical flat swatches.
+2. **Multi-scale roughness + cavity masking (base maps):**
+   - Author high-frequency grain and structural crevice/cavity masks so they stay locked to siding, trim, and roof geometry (`src/surfaces.js`).
+   - Keep wood, shingles, and ground mostly rough (0.75–0.95) with tight, low-amplitude sheen only on worn ridges—never broad uniform plastic highlights.
+   - Make window glass low roughness with clear sky reflectivity rather than flat milky panes.
+3. **Recessed seam normals & height-driven AO:**
+   - Deepen plank gaps, trim joints, and shingle overlaps in the asset-local normal/height and AO data (`src/model.js`, `src/surfaces.js`).
+   - Multiply the cavity/AO mask into both albedo and specular so crevices stay dark instead of catching rim light.
+4. **Chalky, low-value albedo defaults:**
+   - Shift default palette presets (`types/suburban.js`, `src/surfaces.js`) away from saturated toy hues and pure blacks/whites toward dusty, sun-faded midtones.
+   - Do NOT bake sky tint or global lighting into Gable textures.
+5. **Edge-normal softening (no razor speculars):**
+   - Handle beveling, normal blending, and seam splits in the geometry/optimizer pass (`src/model.js`, `src/optimize.js`) before export so highlights roll off naturally across 90-degree corners instead of drawing thin white/plastic lines.
+
+### 2. World Maker (Scene-Wide Lighting, Atmosphere & Macro Breakup)
+*Files to inspect/update: `src/lighting.js`, `src/terrain.js`, `src/walls.js`, `src/app.js`.*
+
+1. **World-space macro breakup:**
+   - Project large-scale grime, dust, or moisture noise in world coordinates across terrain, walls, and placed Gable plots (`src/terrain.js`, `src/walls.js`, `src/lighting.js`) so buildings stop reading as isolated cutouts and share one weather system.
+2. **Macro roughness / weather modulation:**
+   - Modulate roughness range, dampness, or wear multipliers per biome/zone in World Maker (`src/lighting.js`, `src/terrain.js`) on top of Gable's base maps.
+3. **Global color-grade / desaturation pass:**
+   - Apply a subtle global color-grade and desaturation pass (`src/lighting.js`, `src/app.js`) so imported Gable builds blend naturally with the surrounding terrain.
+4. **Sky-bounce fill & lifted shadow floor:**
+   - Replace harsh directional-vs-void contrast with stronger cool sky/hemisphere bounce fill and lift/clamp the deep shadow floor in `src/lighting.js` so outdoor wood stays readable in shadow.
+5. **Softened shadow penumbra + subtle aerial haze:**
+   - Widen shadow filtering slightly and add subtle distance fog/aerial perspective in World Maker's render loop (`src/lighting.js`, `src/app.js`) so distant edges lose tack-sharp cutout contrast and stop looking like tabletop miniatures.
+
+### Constraints & Sync Checks
+- Before editing, verify that Gable's `src/optimize.js` does not strip vertex colors, secondary UVs, or roughness attributes that World Maker expects.
+- Keep lighting/atmosphere strictly in World Maker so moving a Gable building to a different map or time of day never double-tints it.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Safe Heist • 3D Motion Study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px "Segoe UI",Arial,sans-serif;color:#19242b;background:#e1e5e5;user-select:none;overflow:hidden}
+#stage,canvas{position:absolute;inset:0;width:100%;height:100%}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header,.row,.set,button,.brand,.clips{display:flex;align-items:center}header{position:absolute;top:clamp(16px,4vh,42px);left:4%;right:4%;justify-content:space-between;pointer-events:none}
+.brand{gap:13px}h1{font-size:clamp(21px,2.4vw,32px);letter-spacing:-.045em;line-height:1.15;margin:0;font-weight:700}
+small{font-size:10px;letter-spacing:.21em;font-weight:700;color:#5d696f} .logo{width:44px;height:44px;color:#ee642a}
+button,select{background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:10px;font-weight:600}
+button{gap:8px;justify-content:center;padding:0 11px;height:38px;white-space:nowrap}button:hover,select:hover{background:#1723270d}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fa8848}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.set{pointer-events:auto;background:#ffffffb5;padding:4px;border:1px solid #ffffffbf;border-radius:15px;gap:2px;box-shadow:0 4px 16px #243a4808}
+#director[aria-pressed=true]{color:#af4115;background:#ffe2d0}
+footer{position:absolute;bottom:max(3.4vh,14px);left:50%;transform:translateX(-50%);width:min(92%,850px);background:#fcfdfdfa;border-radius:21px;box-shadow:0 12px 36px #23334318,0 2px 4px #34434d0a;border:1px solid white;padding:14px 18px 12px}
+.row{gap:15px}.clips{gap:6px;justify-content:space-between;margin-top:12px;border-top:1px solid #dfe5e6;padding-top:11px}
+.clips button{flex:1;color:#45565f;font-size:13px;gap:7px;height:34px}.clips button[aria-pressed=true]{background:#1f2c35;color:white}.clips b{font-weight:700;font-size:10px;color:#94a0a6}
+.clips button[aria-pressed=true] b{color:#ff8c4d}
+#play{background:#ee642a;color:white;border-radius:50%;height:42px;width:42px;flex-shrink:0}#play:hover{background:#d9521f}#play svg{fill:currentColor;stroke:none}
+time{font:600 13px Consolas,monospace;white-space:nowrap} time span{color:#879398;font-weight:400}
+#track{position:relative;flex:1;display:flex;align-items:center;height:32px}
+input{margin:0;width:100%;height:28px;appearance:none;background:transparent;cursor:pointer;z-index:1}
+input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:#f06b30;border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #f06b30}
+input::-moz-range-thumb{background:#f06b30;border-radius:50%;border:2px solid white}
+#line{position:absolute;inset:calc(50% - 3px) 0 auto;height:6px;border-radius:6px;background:linear-gradient(to right,#f06b30 var(--pos),#dce2e4 var(--pos))}
+i{position:absolute;height:6px;width:3px;background:white}
+select{padding:7px;font-size:13px;background:#eef1f2}#loop{padding:0 5px;color:#929da2}#loop[aria-pressed=true]{color:#e55c22}
+@media(max-width:690px){.row{gap:7px}footer{padding:10px;width:95%}.clips{gap:0}.clips b,.cameraLabel,.logo{display:none}.clips button{font-size:11px;padding:0 3px}.set button{padding:0 8px}time{font-size:11px}#play{width:34px;height:34px;padding:6px}select{padding:5px 1px}.clips{padding-top:6px;margin-top:6px}}
+@media(max-height:530px){footer{padding:5px 10px;bottom:6px}.clips{padding-top:3px;margin-top:3px}.clips button{height:26px}header{top:8px}#play{width:32px;height:32px;padding:6px}.logo,small{display:none}}
+@media(max-width:390px){.clips button{font-size:10px;padding:0 2px}time{font-size:10px}.row{gap:4px}}
+@media(max-width:350px){.clips{display:grid;grid-template-columns:repeat(3,1fr)}.clips button{font-size:11px}}
+</style>
+</head>
+<body>
+<main id="stage" aria-label="3D animation. Drag to orbit, scroll to zoom."></main>
+<header>
+<div class="brand"><svg viewBox="0 0 44 44" class="logo"><rect x="1" y="1" width="42" height="42" rx="13" fill="currentColor" stroke="none"/><g stroke="white" stroke-width="3.4"><path d="m10 28 7-12m-1 15 11-18m-1 15 7-12"/></g></svg><div><small>MOTION STUDY</small><h1>Safe Heist</h1></div></div>
+<div class="set">
+<button id="director" title="Follow the action automatically" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg><span class="cameraLabel">Follow</span></button>
+<button id="reset" title="Reset view (R)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+<button id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</div>
+</header>
+<footer>
+<div class="row">
+<button id="play" title="Play / pause (Space)" aria-label="Pause"></button>
+<time><strong id="now"></strong><span> / <span id="end"></span></span></time>
+<div id="track"><div id="line"></div><input type="range" step=".001" min="0" id="seek" aria-label="Timeline"></div>
+<button id="loop" aria-pressed="true" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="m15 2 4 4-4 4M19 6H7a4 4 0 0 0-4 4v2m6 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-2"/></svg></button>
+<select id="speed" aria-label="Playback speed" title="Playback speed"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+</div>
+<nav class="clips" aria-label="Animation clips"></nav>
+</footer>
+<script>/*SCENE*/</script>
+</body>
+</html>

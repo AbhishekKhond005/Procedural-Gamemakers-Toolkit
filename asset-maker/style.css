@@ -1,0 +1,11 @@
+*{box-sizing:border-box}body{margin:0;background:#f3f2ee;color:#263a3c;font:14px system-ui}header,.bar,footer{display:flex;align-items:center;gap:14px;padding:18px 24px;background:#fff;border-bottom:1px solid #dcded9}header strong{font-size:24px}header span{margin-right:auto;color:#71817e}button,select,a{font:inherit}button,select{padding:10px 14px;border:1px solid #ccd4cd;border-radius:7px;background:#fff;color:inherit;cursor:pointer}a{color:#2d7463}button:hover{background:#e6eee8}#generate{background:#2b6957;color:white}main{max-width:1440px;margin:auto;padding:26px}nav{display:flex;gap:12px;margin-bottom:20px}nav button[aria-pressed=true]{background:#263e38;color:white}.bar{padding:12px 0;background:transparent}.bar span{color:#75817d;font-size:12px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:22px;margin-top:22px}article{background:white;border:1px solid #dce0d8;border-radius:12px;overflow:hidden}article img{width:100%;height:260px;object-fit:contain;background:#e6ebe6;cursor:pointer}article div{padding:16px}article h2{font-size:17px;margin:0 0 6px}article small{display:block;color:#73817b;margin-bottom:16px}article button{margin-right:6px}dialog{width:min(1200px,95vw);padding:18px 24px;border:0;border-radius:12px}dialog::backdrop{background:#102822aa}#stage{height:65vh;min-height:300px;background:#e6ebe6}#stage canvas{display:block;width:100%;height:100%}footer{padding:15px 0;border:0;flex-wrap:wrap}footer label{display:flex;align-items:center;gap:10px}#dimensions{margin-left:auto}#title{margin-right:auto}button:focus-visible,a:focus-visible{outline:3px solid #d79735}@media(max-width:800px){header{flex-wrap:wrap}header span,.bar span{display:none}.bar{flex-wrap:wrap}}
+nav,.bar,.fields{flex-wrap:wrap}
+.fields{display:flex;gap:12px;align-items:center}
+.fields:empty{display:none}
+footer [hidden]{display:none}
+.fields label{display:flex;align-items:center;gap:7px;color:#51645f}
+.fields select{color:#263a3c;padding:9px 10px}
+#viewer{max-height:96vh}
+#grid article div{display:flex;flex-wrap:wrap;gap:6px}
+article h2,article small{width:100%}
+#grid article button{padding:8px 9px;margin-right:0;font-size:13px}

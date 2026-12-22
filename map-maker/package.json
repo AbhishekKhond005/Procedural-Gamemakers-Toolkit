@@ -1,0 +1,11 @@
+{
+  "name":"map-maker",
+  "private":true,
+  "type":"module",
+  "scripts":{
+    "build":"node build.mjs",
+    "test":"node tests/geometry.mjs && node tests/city.mjs && node tests/browser.cjs && node tests/edit.cjs"
+  },
+  "dependencies":{"polygon-clipping":"0.15.7"},
+  "devDependencies":{"esbuild":"0.25.11","playwright-core":"1.56.1"}
+}

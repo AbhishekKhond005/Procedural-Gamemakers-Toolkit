@@ -1,0 +1,27 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Asset Workbench</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong>Asset Workbench</strong><input id="name" placeholder="Unit name" value="Corner house" maxlength="64"><button id="save" class="primary">Save unit</button><button id="export">Export JSON</button><button id="import">Import</button><input hidden id="file" type="file" accept=".json"><a href="../map-maker/index.html" target="_blank">Map Maker ↗</a></header>
+<main>
+<aside id="catalogue"><div class="row"><h2>Parts</h2><a target="_blank" href="../gable/index.html">Gable ↗</a></div>
+<select id="group" aria-label="Part category"></select><div id="cards"></div>
+<button id="importTree">Import Grove trees</button><input hidden multiple type="file" id="treeFiles">
+<div hidden id="reference"><canvas></canvas><span></span></div></aside>
+<section id="stage"><canvas id="view"></canvas>
+<nav><button id="select">Move</button><button id="land">Land pen</button><button id="roads">Road pen</button><button id="free" aria-pressed="false">Freehand</button><button id="finish">Finish</button><button id="undo">Undo</button><button id="fit">Fit</button><button id="top">Top</button></nav>
+<div id="status" role="status"></div></section>
+<aside class="details">
+<h2>Saved units</h2><select id="library" aria-label="Saved units"></select>
+<div class="row"><button id="open">Open</button><button id="new">New</button><button id="copy">Save copy</button></div>
+<canvas width="440" height="270" id="plan"></canvas>
+<div id="roadSettings" hidden><h2>Road</h2><select id="style"></select><label>Width (m)<input id="width" type="number" min="1" max="60" step=".5"></label></div>
+<h2>Scene</h2><select id="parts" size="5" aria-label="Scene parts"></select>
+<div id="transform" hidden><div class="pair"><label>X (m)<input type="number" id="x" step=".05"></label><label>Z (m)<input type="number" id="z" step=".05"></label><label>Height (m)<input type="number" id="y" step=".05"></label><label>Yaw (°)<input type="number" id="yaw" step="5"></label></div>
+<div class="row"><button id="turn">Rotate 90°</button><button id="duplicate">Duplicate</button></div></div>
+<button id="delete">Remove selected</button>
+<p>Left drag to move · Shift drag to lift · Hold S for light surface snapping · R rotates 15°</p>
+<p>Right drag to orbit · Middle drag to pan · Wheel to zoom · Esc cancels</p>
+</aside></main>
+<iframe hidden id="generator" data-src="../gable/index.html#map-catalogue"></iframe>
+<script src="workbench.js?v=d330e488f807"></script></body></html>

@@ -1,0 +1,543 @@
+{
+  "format": "map-maker",
+  "version": 1,
+  "metadata": {
+    "units": "m",
+    "coordinateUnits": "scene",
+    "unitsPerMetre": 0.9,
+    "axes": [
+      "x",
+      "z"
+    ],
+    "up": "+Y",
+    "front": "+Z",
+    "ground": 0,
+    "rotation": "degrees about +Y",
+    "curve": "hermite-v1"
+  },
+  "landmass": [
+    {
+      "id": "land-test",
+      "points": [
+        [
+          -30,
+          -25
+        ],
+        [
+          30,
+          -25
+        ],
+        [
+          30,
+          25
+        ],
+        [
+          -30,
+          25
+        ]
+      ]
+    }
+  ],
+  "roads": [],
+  "plots": [
+    {
+      "id": "plot-1",
+      "polygon": [
+        [
+          [
+            -30,
+            -25
+          ],
+          [
+            30,
+            -25
+          ],
+          [
+            30,
+            25
+          ],
+          [
+            -30,
+            25
+          ],
+          [
+            -30,
+            -25
+          ]
+        ]
+      ],
+      "area": 3000
+    }
+  ],
+  "footpaths": {
+    "width": 2.5,
+    "height": 0.1,
+    "polygons": []
+  },
+  "medians": {
+    "height": 0.1,
+    "polygons": []
+  },
+  "pavement": [],
+  "objects": [
+    {
+      "instanceId": "d38b08d0-5382-493e-a3a8-cbe41e08f7d0",
+      "category": "prop",
+      "assetId": "lantern-heritage",
+      "assetKey": "prop:lantern-heritage@ed89ad10",
+      "position": [
+        -18,
+        0
+      ],
+      "rotation": 0,
+      "seed": 0,
+      "generatorVersion": "asset-maker/1"
+    },
+    {
+      "instanceId": "944bf008-1051-4ec5-bf2e-2e9ceb3fe618",
+      "category": "prop",
+      "assetId": "lantern-garden",
+      "assetKey": "prop:lantern-garden@367022fc",
+      "position": [
+        -6,
+        0
+      ],
+      "rotation": 45,
+      "seed": 0,
+      "generatorVersion": "asset-maker/1"
+    },
+    {
+      "instanceId": "dca6bc6f-a854-49db-aba6-bb8ee717a26a",
+      "category": "prop",
+      "assetId": "street-l",
+      "assetKey": "prop:street-l@ab78bfcb",
+      "position": [
+        6,
+        0
+      ],
+      "rotation": 90,
+      "seed": 0,
+      "generatorVersion": "asset-maker/1"
+    },
+    {
+      "instanceId": "cc9f971b-632b-406a-b5f6-8866e168971a",
+      "category": "prop",
+      "assetId": "street-t",
+      "assetKey": "prop:street-t@68ba2ab6",
+      "position": [
+        18,
+        0
+      ],
+      "rotation": 135,
+      "seed": 0,
+      "generatorVersion": "asset-maker/1"
+    }
+  ],
+  "assets": {
+    "prop:lantern-heritage@ed89ad10": {
+      "category": "prop",
+      "assetId": "lantern-heritage",
+      "seed": 0,
+      "generatorVersion": "asset-maker/1",
+      "record": {
+        "type": "lantern-heritage",
+        "finish": "#57402d",
+        "color": "#ffcb81",
+        "power": 1
+      },
+      "silhouette": {
+        "units": "m",
+        "coordinateUnits": "scene",
+        "unitsPerMetre": 0.9,
+        "id": "lantern-heritage",
+        "width": 0.7200000000000001,
+        "depth": 0.7200000000000001,
+        "height": 2.79,
+        "layers": {
+          "plot": [
+            [
+              [
+                [
+                  -0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  -0.189
+                ]
+              ]
+            ]
+          ],
+          "footprint": [
+            [
+              [
+                [
+                  -0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  -0.189
+                ]
+              ]
+            ]
+          ],
+          "canopy": [
+            [
+              [
+                [
+                  -0.36000000000000004,
+                  -0.36000000000000004
+                ],
+                [
+                  0.36000000000000004,
+                  -0.36000000000000004
+                ],
+                [
+                  0.36000000000000004,
+                  0.36000000000000004
+                ],
+                [
+                  -0.36000000000000004,
+                  0.36000000000000004
+                ],
+                [
+                  -0.36000000000000004,
+                  -0.36000000000000004
+                ]
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "prop:lantern-garden@367022fc": {
+      "category": "prop",
+      "assetId": "lantern-garden",
+      "seed": 0,
+      "generatorVersion": "asset-maker/1",
+      "record": {
+        "type": "lantern-garden",
+        "finish": "#253c38",
+        "color": "#ffdaa2",
+        "power": 1
+      },
+      "silhouette": {
+        "units": "m",
+        "coordinateUnits": "scene",
+        "unitsPerMetre": 0.9,
+        "id": "lantern-garden",
+        "width": 0.5850000000000001,
+        "depth": 0.5850000000000001,
+        "height": 2.295,
+        "layers": {
+          "plot": [
+            [
+              [
+                [
+                  -0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  -0.189
+                ]
+              ]
+            ]
+          ],
+          "footprint": [
+            [
+              [
+                [
+                  -0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  -0.189
+                ],
+                [
+                  0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  0.189
+                ],
+                [
+                  -0.189,
+                  -0.189
+                ]
+              ]
+            ]
+          ],
+          "canopy": [
+            [
+              [
+                [
+                  -0.29250000000000004,
+                  -0.29250000000000004
+                ],
+                [
+                  0.29250000000000004,
+                  -0.29250000000000004
+                ],
+                [
+                  0.29250000000000004,
+                  0.29250000000000004
+                ],
+                [
+                  -0.29250000000000004,
+                  0.29250000000000004
+                ],
+                [
+                  -0.29250000000000004,
+                  -0.29250000000000004
+                ]
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "prop:street-l@ab78bfcb": {
+      "category": "prop",
+      "assetId": "street-l",
+      "seed": 0,
+      "generatorVersion": "asset-maker/1",
+      "record": {
+        "type": "street-l",
+        "finish": "#343f49",
+        "color": "#fff0d1",
+        "power": 1
+      },
+      "silhouette": {
+        "units": "m",
+        "coordinateUnits": "scene",
+        "unitsPerMetre": 0.9,
+        "id": "street-l",
+        "width": 6.210000000000001,
+        "depth": 0.63,
+        "height": 7.74,
+        "layers": {
+          "plot": [
+            [
+              [
+                [
+                  -0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  -0.234
+                ]
+              ]
+            ]
+          ],
+          "footprint": [
+            [
+              [
+                [
+                  -0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  -0.234
+                ]
+              ]
+            ]
+          ],
+          "canopy": [
+            [
+              [
+                [
+                  -3.1050000000000004,
+                  -0.315
+                ],
+                [
+                  3.1050000000000004,
+                  -0.315
+                ],
+                [
+                  3.1050000000000004,
+                  0.315
+                ],
+                [
+                  -3.1050000000000004,
+                  0.315
+                ],
+                [
+                  -3.1050000000000004,
+                  -0.315
+                ]
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "prop:street-t@68ba2ab6": {
+      "category": "prop",
+      "assetId": "street-t",
+      "seed": 0,
+      "generatorVersion": "asset-maker/1",
+      "record": {
+        "type": "street-t",
+        "finish": "#26343d",
+        "color": "#fff0d1",
+        "power": 1
+      },
+      "silhouette": {
+        "units": "m",
+        "coordinateUnits": "scene",
+        "unitsPerMetre": 0.9,
+        "id": "street-t",
+        "width": 6.210000000000001,
+        "depth": 0.63,
+        "height": 7.74,
+        "layers": {
+          "plot": [
+            [
+              [
+                [
+                  -0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  -0.234
+                ]
+              ]
+            ]
+          ],
+          "footprint": [
+            [
+              [
+                [
+                  -0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  -0.234
+                ],
+                [
+                  0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  0.234
+                ],
+                [
+                  -0.234,
+                  -0.234
+                ]
+              ]
+            ]
+          ],
+          "canopy": [
+            [
+              [
+                [
+                  -3.1050000000000004,
+                  -0.315
+                ],
+                [
+                  3.1050000000000004,
+                  -0.315
+                ],
+                [
+                  3.1050000000000004,
+                  0.315
+                ],
+                [
+                  -3.1050000000000004,
+                  0.315
+                ],
+                [
+                  -3.1050000000000004,
+                  -0.315
+                ]
+              ]
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "wholePlots": false
+}

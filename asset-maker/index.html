@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Asset Maker · Catalogue</title><link rel="stylesheet" href="style.css"></head><body>
+<header><strong>Asset Maker</strong><span>Shared asset catalogue</span><a href="../asset-workbench/index.html">Workbench &#8599;</a><a href="../map-maker/index.html">Map Maker ↗</a><a href="../world-maker/index.html">World Maker ↗</a><button id="export">Export catalogue</button><button id="import">Import</button><input id="file" hidden type="file" accept=".json"></header>
+<main>
+ <nav id="tabs" aria-label="Asset category"></nav>
+ <div class="bar">
+  <select id="type" aria-label="Asset type"></select>
+  <select id="pattern" aria-label="Paint pattern" hidden></select>
+  <div id="options" class="fields"></div>
+  <select id="batch" aria-label="Batch size" hidden></select>
+  <button id="generate">Generate design</button>
+  <span id="hint">Choose a design · Customize a finish in the viewer</span>
+  <button id="prev" hidden>Previous</button><span id="page"></span><button id="next" hidden>Next</button>
+ </div>
+ <section id="grid"></section><p id="status" role="status"></p>
+</main>
+<dialog id="viewer">
+ <div class="bar"><b id="title"></b><button id="doors" hidden title="Click a doorway to operate just that entrance">Open doors</button><button id="night">Night preview</button><button id="reset">Reset view</button><button id="json">Asset JSON</button><button id="glb">GLB</button><button id="close">Close</button></div>
+ <div id="stage"></div>
+ <footer>
+  <div id="edit" class="fields"></div>
+  <label><span id="primary">Metal finish</span> <input id="finish" type="color"></label>
+  <label><span id="accent">Light colour</span> <input id="color" type="color"></label>
+  <label id="brightness">Brightness <input id="power" type="range" min=".1" max="4" step=".1"></label>
+  <label id="age">Weathering <input id="wear" type="range" min="0" max="1" step=".01"></label>
+  <button id="vary">New variation</button><span id="dimensions"></span>
+ </footer>
+</dialog>
+<script src="assets.js?v=a8e8ca33f290"></script></body></html>
