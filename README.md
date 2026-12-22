@@ -1,5 +1,7 @@
 ﻿# City-building pipeline
 
+For consistent AI extensions, use the [city toolkit art skill](.agents/skills/city-toolkit-art/SKILL.md). In a chat without project access, attach that file and the closest example image. Try “Design a corner bakery like Gable’s jewelry shops, LOD1 C2.” LOD0 is close-up and LOD3 is distant. C1 is simple and C3 is elaborate. New work defaults to LOD1 C2.
+
 | Tool | What it does | Where to start |
 | --- | --- | --- |
 | [Grove](grove/) | Generates trees | [Grove guide](grove/README.md) |
