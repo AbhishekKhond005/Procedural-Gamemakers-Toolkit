@@ -1,25 +1,57 @@
 import {metres,squareMetres,sceneUnits,dimensions,unitMetadata,unitsPerMetre} from '../../shared/units.js'
+import {metrics} from '../../shared/metrics.js'
+let generationSeed
+const elapsed=metrics('Plan',()=>({pixelRatio:devicePixelRatio,seed:generationSeed,placements:doc.objects.length}))
 import {generateCity} from './city.js'
+import {generateDistrict} from './district/index.js'
+import {expandUnits} from './units.js'
 import {cityLibrary} from './city-library.js'
 import {Camera} from './camera.js'
 import {uid,add,sub,dist,angle,wrap,nearest,contains,area,rotate,mul} from './math.js'
-import {blank,serialize,parse,download} from './files.js'
+import {blank,serialize as encode,parse,download} from './files.js'
+import {createEditorState,copyEditorEntry,deleteEditorEntry,pruneEditor} from '../../shared/core/contracts.js'
 import {landTool,simplify} from './tools/land.js'
 import {derive,roadTool,withEntrances} from './tools/road.js'
-import {instance,placed,problem,magnet,handle} from './tools/place.js'
+import {instance,placed,indexPlacements,problem,magnet,handle} from './tools/place.js'
 import {roadTypes} from './roads.js'
 import {catalogue} from './catalogue.js'
 import {render} from './render.js'
 import {$,init,notify,textNode} from './ui.js'
+import {publishPlan} from '../../shared/preview.js'
+import {dispatcher,members,selectionOf,selectionIds,transformed} from './commands.js'
 
+const workspace=globalThis.cityProject
 init()
 const canvas=$('blueprint'),ctx=canvas.getContext('2d'),cam=new Camera()
 const tools={land:landTool,roads:roadTool}
 const styles=roadTypes.map(t=>({...t}))
 let tool='land',style=styles[1]||styles[0],free=false,roadFree=false
 let doc=blank(),geo=derive(doc),items=[],selected=null,draft=null,drag=null,preview=null,nav=null
+let editorItems={},view={},extras={},lastSelection=''
 let pixel=null,space=false,alt=false,hover=-1,frame=0,dragged=false
+import {historyEntry,restoreHistory} from './history.js'
+let commits=0
 const past=[],future=[],draftRedo=[]
+const dispatch=dispatcher({
+ revision:()=>scene.revision,busy:()=>!!(drag||draft||district.open),
+ state:()=>({doc,editor:editorState()}),
+ select(selection){selected=selection;tool='select';update();scene.sync()},
+ history(redo){
+   if(!(redo?future:past).length)throw Error('No history in that direction')
+   history(redo)
+ },
+ commit(next){
+   const result=next.doc===doc?{geo}:check(next.doc)
+   if(result.error)throw Error(result.error+' · '+[...result.invalid].join(', '))
+   commit(next.doc,next.selection,result,next.editor.items,next.editor.view)
+ }
+})
+const scene=publishPlan(()=>serialize(doc,geo),revision=>{
+ $('scene').title='Scene showing revision '+revision
+},editorState,dispatch)
+$('scene').onclick=e=>{
+ if(!scene.open(e.shiftKey))notify('Allow pop-ups for Map Maker and click Scene again')
+}
 const feed=catalogue(startAsset)
 const keyOf=o=>o.instanceId||o.id
 const feature=()=>selected&&doc[selected.key].find(o=>keyOf(o)===selected.id)
@@ -30,10 +62,18 @@ const roadSelection=()=>selected?.key==='roads'&&feature()
 const focusUI=e=>e.target.closest?.('input:not([type=checkbox]),select,textarea')
 const onMap=()=>pixel&&document.elementFromPoint(...pixel)===canvas
 
+function serialize(...args){
+ const start=performance.now(),value=encode(...args)
+ elapsed('serialization',start)
+ return value
+}
 function refresh(){
  if(!frame)frame=requestAnimationFrame(()=>{
+   const started=performance.now()
    frame=0
-   render({cam,ctx,selected,draft,catalogue:feed,cursor:ground(),hover,doc,geo,items,invalid:new Set(),...preview})
+   render({cam,ctx,selected,draft,catalogue:feed,cursor:ground(),hover,doc,geo,items,invalid:new Set(),...preview,
+     visible,selection:new Set(selectionIds(selected))})
+   elapsed("redraw",started)
  })
 }
 function resize(){
@@ -45,35 +85,57 @@ function resize(){
 }
 function analyze(next,known){
  const terrain=known||(next.land===doc.land&&next.roads===doc.roads&&!next.objects.some(o=>o.category==='unit')&&!doc.objects.some(o=>o.category==='unit')?withEntrances(geo,next):derive(next))
- const list=next.objects.map(o=>placed(next,o)),invalid=new Set()
+ const list=indexPlacements(next.objects.map(o=>placed(next,o))),invalid=new Set()
  let error=''
+ const began=performance.now()
  for(const item of list){
    const reason=problem(item,terrain.plots,list,terrain.medians,terrain)
    if(reason){invalid.add(item.o.instanceId);error=reason}
  }
+ elapsed("collision",began)
  return {doc:next,geo:terrain,items:list,invalid,error}
 }
 function check(next){
  try{return analyze(next)}
  catch{return {doc:next,geo,items,invalid:new Set(),error:'Move the points farther apart'}}
 }
-function setDoc(next,selection=null,known){
- doc=next;geo=known||derive(doc);items=doc.objects.map(o=>placed(doc,o))
+function editorState(){
+ return createEditorState({...extras,tool,selection:feature()?selected:null,items:editorItems,view})
+}
+function visible(o){
+ return !editorItems[o.instanceId]?.hidden&&(!view.isolated?.length||view.isolated.includes(o.instanceId))
+}
+function restoreEditor(state){
+ const {items,view:preferences,selection,tool:mode,version,...other}=state
+ editorItems=items;view=preferences||{};extras=other
+ tool=mode==='place'?'place':'select'
+ return selection
+}
+function setDoc(next,selection=null,known,record=true){
+ doc=next;geo=known||derive(doc);items=indexPlacements(doc.objects.map(o=>placed(doc,o)))
  selected=selection;preview=drag=draft=null;hover=-1;draftRedo.length=0
  $('degrees').hidden=true
+ scene.changed()
  update()
+ if(record&&workspace)workspace.edit(serialize(doc,geo),editorState())
 }
-function commit(next,selection=null,validated=null){
+function commit(next,selection=null,validated=null,nextItems=editorItems,nextView=view){
  const result=validated||check(next)
  if(result.error){notify(result.error);return false}
- past.push({doc,selected:feature()?selected:null})
+ past.push(historyEntry(doc,next,editorState(),commits++%10===0))
  if(past.length>100)past.shift()
  future.length=0
+ editorItems=nextItems
+ view=nextView
  setDoc(next,selection,result.geo)
  return true
 }
 function update(){
  const obj=feature(),road=roadSelection()
+ if(!drag&&!draft&&lastSelection!==JSON.stringify(selected)){
+   lastSelection=JSON.stringify(selected)
+   scene.sync()
+ }
  $('undo').disabled=!past.length&&!draft
  $('redo').disabled=draft?!draftRedo.length:!future.length
  for(const k of ['land','roads','select','place'])$(k).classList.toggle('active',tool===k)
@@ -92,7 +154,7 @@ function update(){
  $('finish').disabled=!draft||draft.points.length<draft.tool.minimum
  $('editing').hidden=!obj||!!drag||!!draft
  $('rotate').hidden=selected?.key!=='objects'
- $('selectedName').textContent=!obj?'':obj.assetId||(road?'Road':'Landmass')
+ $('selectedName').textContent=!obj?'':selectionIds(selected).length>1?selectionIds(selected).length+' selected':obj.assetId||(road?'Road':'Landmass')
  $('hint').hidden=!!draft||!!obj&&!drag
  $('hint').textContent=drag?(drag.kind==='copy'?'Click to place copy · Esc to cancel':drag.key==='objects'?'Alt to ignore snapping · Esc to cancel':'Move to adjust · Esc to cancel'):
    tool==='land'?(free?'Drag to trace land':'Click to start drawing land')+' · Scroll to zoom':
@@ -126,9 +188,10 @@ function history(redo){
  }
  const from=redo?future:past,to=redo?past:future
  if(!from.length)return
- to.push({doc,selected})
- const entry=from.pop()
- tool='select';setDoc(entry.doc,entry.selected)
+ const began=performance.now(),entry=from.pop(),next=restoreHistory(doc,entry)
+ to.push(historyEntry(doc,next,editorState(),!!entry.doc))
+ setDoc(next,restoreEditor(entry.editor))
+ elapsed("history",began)
 }
 function replace(key,obj){
  const list=doc[key],exists=list.some(o=>keyOf(o)===keyOf(obj))
@@ -201,6 +264,12 @@ function moveDrag(dropping=false){
    let pose={...raw},snap
    if(kind==='rotate')pose.rotation=wrap(raw.rotation+angle(sub(p,raw.position))-drag.origin)
    else pose.position=add(p,offset)
+   if(selectionIds(selected).length>1){
+     const ids=new Set(selectionIds(selected))
+     const delta={offset:sub(pose.position,raw.position),yaw:pose.rotation-raw.rotation}
+     preview=check({...doc,objects:doc.objects.map(o=>ids.has(o.instanceId)?transformed(o,raw.position,delta):o)})
+     refresh();return
+   }
    const assets=drag.asset?{...doc.assets,[pose.assetKey]:drag.asset}:doc.assets
    if(!alt&&kind!=='rotate'){
      snap=magnet({...doc,assets},pose,items,geo.plots,cam,drag.sticky,geo.medians,geo)
@@ -239,16 +308,26 @@ function drop(){
  if(preview.error){
    notify(preview.error)
    if(drag.kind!=='copy')cancel()
+ }else if(drag.kind==='copy'){
+  const target=keyOf(drag.raw)
+  const nextItems=copyEditorEntry(createEditorState({tool,selection:selected,items:editorItems}),drag.sourceId,target).items
+  commit(preview.doc,selected,preview,nextItems)
  }else commit(preview.doc,selected,preview)
+}
+function objectAction(action,payload){
+ try{dispatch({baseRevision:scene.revision,action,ids:selectionIds(selected),payload})}
+ catch(error){notify(error.message)}
 }
 function duplicate(){
  const current=feature()
  if(!current||drag||draft)return
- const key=selected.key,raw={...current},id=uid()
+ if(selectionIds(selected).some(id=>editorItems[id]?.locked))return notify('Unlock the selection in Scene first')
+ if(selectionIds(selected).length>1)return objectAction('duplicate')
+ const key=selected.key,raw={...current},id=uid(),sourceId=selected.id
  if(key==='objects')raw.instanceId=id
  else raw.id=id
  const origin=raw.position||mulCenter(raw.points)
- drag={kind:'copy',key,raw,origin,offset:[0,0]}
+ drag={kind:'copy',key,raw,origin,offset:[0,0],sourceId}
  selected={key,id}
  if(!pixel||!onMap())pixel=project(add(origin,[4,4]))
  update();moveDrag()
@@ -260,10 +339,12 @@ function remove(){
  if(draft)return history(false)
  if(drag)return cancel()
  if(!feature())return
+ if(selected.key==='objects')return objectAction('delete')
  const {key,id}=selected
  const next={...doc,[key]:doc[key].filter(o=>keyOf(o)!==id)}
  if(key==='objects')next.assets=Object.fromEntries(next.objects.map(o=>[o.assetKey,doc.assets[o.assetKey]]))
- commit(next)
+ const nextItems=deleteEditorEntry(createEditorState({tool,selection:selected,items:editorItems}),id).items
+ commit(next,null,null,nextItems)
 }
 function angleInput(){
  if(drag||selected?.key!=='objects'||!feature())return
@@ -274,7 +355,7 @@ $('degrees').onsubmit=e=>{
  e.preventDefault()
  const value=$('angle').valueAsNumber
  if(!Number.isFinite(value)||selected?.key!=='objects')return
- commit(replace('objects',{...feature(),rotation:value}),selected)
+ objectAction('transform',{yaw:value-feature().rotation})
 }
 function vertexAt(){
  const current=feature()
@@ -282,7 +363,7 @@ function vertexAt(){
 }
 function hit(){
  const p=ground()
- const reverse=[...items].reverse()
+ const reverse=items.filter(i=>visible(i.o)).reverse()
  for(const {o,shape} of reverse)if(contains(shape,p)||(['prop','tree'].includes(o.category)&&dist(project(o.position),pixel)<=6))return {key:'objects',id:o.instanceId}
  for(const r of [...geo.routes].reverse())if(contains(r.polys,p))return {key:'roads',id:r.id}
  for(const {o,asset} of reverse){
@@ -295,7 +376,7 @@ function hit(){
 function pick(e){
  $('degrees').hidden=true
  const p=ground(),current=feature(),idx=vertexAt()
- if(current&&selected.key==='objects'){
+ if(current&&selected.key==='objects'&&!selectionIds(selected).some(id=>editorItems[id]?.locked)){
    const item=items.find(i=>i.o===current)
    if(dist(handle(item,cam)[1],pixel)<12){
      drag={kind:'rotate',raw:current,key:'objects',origin:angle(sub(p,current.position)),start:pixel}
@@ -328,6 +409,15 @@ function pick(e){
  }
  const old=selected
  selected=hit()
+ if(selected?.key==='objects'){
+   const ids=members(doc,editorItems,[selected.id]),was=selectionIds(old)
+   if(e.shiftKey){
+     selected=selectionOf(was.includes(selected.id)?was.filter(id=>!ids.includes(id)):[...was,...ids])
+     update();return
+   }
+   selected=selectionOf(was.includes(selected.id)?[selected.id,...was.filter(id=>id!==selected.id)]:ids)
+   if(selectionIds(selected).some(id=>editorItems[id]?.locked)){update();return}
+ }
  if(tool==='place'&&selected?.key!=='objects')selected=null
  const raw=feature()
  if(raw&&(selected.key==='objects'||old?.id===selected.id)){
@@ -428,7 +518,8 @@ $('file').onchange=async e=>{
  if(!f)return
  try{
    const next=parse(await f.text())
-   tool='select';commit(next);fit();notify('Map loaded · Undo restores the previous map')
+   tool='select'
+   if(commit(next,null,null,{},{})){fit();notify('Map loaded · Undo restores the previous map')}
  }catch(error){notify('Cannot load map. '+error.message)}
 }
 for(const k of ['land','roads','place','select'])$(k).onclick=()=>choose(k)
@@ -455,6 +546,12 @@ function shuffleCity(){
 shuffleCity()
 $('rollCity').onclick=shuffleCity
 $('closeCity').onclick=()=>district.close()
+$('cityPlan').onchange=()=>{
+ const classic=$('cityPlan').value==='classic'
+ for(const id of ['cityColumns','cityTheme','cityTransit'])$(id).closest('label').hidden=classic
+ for(const id of ['citySize','cityDensity','cityRail'])$(id).closest('label').hidden=!classic
+}
+$('cityPlan').onchange()
 $('cityRail').onchange=()=>{
  if($('cityRail').value==='high')$('citySize').value='5'
 }
@@ -463,7 +560,10 @@ $('citySize').onchange=()=>{
 }
 $('cityForm').onsubmit=async e=>{
  e.preventDefault()
- const options={seed:$('citySeed').valueAsNumber,size:Number($('citySize').value),
+ const adaptive=$('cityPlan').value==='adaptive'
+ const options=adaptive?{seed:$('citySeed').valueAsNumber,size:Number($('cityColumns').value),
+  rows:Number($('cityRows').value),theme:$('cityTheme').value,transit:$('cityTransit').value}:
+  {seed:$('citySeed').valueAsNumber,size:Number($('citySize').value),
   density:Number($('cityDensity').value),transit:$('cityRail').value}
  const extra=$('citySaved').checked?feed.assets():[]
  const note=$('cityNote')
@@ -477,17 +577,21 @@ $('cityForm').onsubmit=async e=>{
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
      if(!district.open)throw new Error('Cancelled')
    }
-   const library=await cityLibrary(options.seed,extra,progress)
+   const began=performance.now()
+   const library=await cityLibrary(options.seed,extra,progress,adaptive)
    await progress('Streets and plots')
-   const {doc:next,geo:terrain}=generateCity(options,library)
-   const result=analyze(next,terrain)
+   const {doc:next,geo:terrain}=adaptive?generateDistrict(options,library):generateCity(options,library)
+   generationSeed=options.seed
+   elapsed("generation",began)
+   const result=adaptive?{geo:terrain}:analyze(next,terrain)
    if(result.error)throw Error(result.error)
    tool='select'
-   commit(next,null,result)
+   commit(next,null,result,{},{})
    fit()
    district.close()
-   const count=items.filter(item=>item.o.category==='house').length
-   const shops=items.filter(item=>item.asset.record.plan?.shop).length
+   const expanded=expandUnits(next)
+   const count=expanded.objects.filter(o=>o.category==='house').length
+   const shops=expanded.objects.filter(o=>expanded.assets[o.assetKey].record.plan?.shop).length
    notify(count+' buildings, '+shops+' jewelry shops \u00b7 Seed '+options.seed+' \u00b7 Undo restores your previous map')
  }catch(error){
    if(!district.open)return
@@ -510,6 +614,7 @@ const actions={
 }
 for(const [id,action] of Object.entries(actions))$(id).onclick=action
 window.addEventListener('keydown',e=>{
+ if(workspace&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')return
  if($('guide').open||district.open)return
  if(e.key==='Escape'){
    if(!$('degrees').hidden){$('degrees').hidden=true;canvas.focus();return}
@@ -531,3 +636,17 @@ window.addEventListener('keyup',e=>{
  if(e.key==='Alt'){alt=false;if(drag)moveDrag()}
 })
 resize();update()
+if(workspace){
+ const button=$('save')
+ button.title='Export JSON'
+ button.setAttribute('aria-label',button.title)
+ button.querySelector('span').textContent=button.title
+ if(workspace.world){
+   try{
+     const loaded=parse(JSON.stringify(workspace.world))
+     const saved=pruneEditor(workspace.getEditor?.(),loaded)
+     setDoc(loaded,restoreEditor(saved),undefined,false)
+     fit()
+   }catch(error){notify('Cannot open map. '+error.message)}
+ }
+}

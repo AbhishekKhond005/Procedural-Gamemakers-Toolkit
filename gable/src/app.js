@@ -6,10 +6,15 @@ import {publishCatalogue} from './feed.js'
 import {empty,state,batch,restore} from './catalogue.js'
 import {preview,show,lighting,recolor} from './view.js'
 import {silhouette,drawMap} from './map.js'
+import {sourceCopy,sourceMode} from '../../shared/source-copy.js'
 const $=id=>document.getElementById(id),key='gable.catalogue.1',cache=new Map()
 const types=[...houseTypes.values()].sort((a,b)=>a.number-b.number)
-let db=JSON.parse(localStorage.getItem(key)||'null')||empty(),type=houseTypes.get(location.hash.slice(1))||types[0],session
+const project=globalThis.cityProject
+const stored=project?project.get('gable'):JSON.parse(localStorage.getItem(key)||'null')
+let db=stored||empty(),type=houseTypes.get(location.hash.slice(1))||types[0],session
 function save(){
+ if(sourceMode)return
+ if(project)return project.save('gable',db)
  try{localStorage.setItem(key,JSON.stringify(db))}
  catch{alert('Storage is full or unavailable. Export your catalogue now.')}
 }
@@ -183,8 +188,13 @@ $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
  e.target.value=''
  try{
-   const next=restore(db,JSON.parse(await file.text()))
-   if(!confirm('Replace your catalogue with this file? Export first to keep a backup.'))return
+   const input=JSON.parse(await file.text())
+   if(project){
+     const ids=Object.values(db.types).flatMap(c=>c.houses.map(h=>h.id))
+     const duplicates=Object.values(input.types).flatMap(c=>c.houses.map(h=>h.id)).filter(id=>ids.includes(id))
+     if(!confirm('Replace the project catalogue? Duplicate IDs: '+(duplicates.join(', ')||'none')))return
+   }else if(!confirm('Replace your catalogue with this file? Export first to keep a backup.'))return
+   const next=restore(project?empty():structuredClone(db),input)
    const old=db
    try{db=next;cache.clear();settings();render();save()}
    catch(error){db=old;settings();render();throw error}
@@ -197,14 +207,22 @@ $('types').onchange=()=>{type=houseTypes.get($('types').value);settings()
 $('generate').onclick=generate
 if(window.parent!==window&&location.hash==='#map-catalogue'){
  publishCatalogue(key,types)
+}else if(sourceMode){
+ let copy
+ sourceCopy('house',asset=>{
+   copy=asset
+   type=houseTypes.get(asset.record.type)||types[0]
+   $('types').value=type.slug
+   view(asset.record)
+ },()=>({...copy,silhouette:silhouette(copy.record,session.obj)}))
 }else{
  // A newly installed type may change the registry while Map Maker is open.
  const registry=JSON.stringify(types.map(t=>[t.slug,t.number,t.name]))
- if(localStorage.getItem('gable.registry.1')!==registry)localStorage.setItem('gable.registry.1',registry)
+ if(!project&&localStorage.getItem('gable.registry.1')!==registry)localStorage.setItem('gable.registry.1',registry)
  window.addEventListener('storage',e=>{if(e.key===key)location.reload()})
  $('types').value=type.slug
  settings()
- if(!localStorage.getItem(key)&&type!==types[0])batch(db,types[0],starterSeed)
- if(!localStorage.getItem(key)||(type.starter&&!state(db,type).high))generate(true)
+ if(!stored&&type!==types[0])batch(db,types[0],starterSeed)
+ if(!stored||(type.starter&&!state(db,type).high))generate(true)
  else render()
 }

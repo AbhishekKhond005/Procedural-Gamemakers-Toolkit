@@ -9,15 +9,15 @@ export function publishCatalogue(key,types){
  const cache=new Map()
  let last
  function refresh(){
-   const raw=localStorage.getItem(key)
+   const raw=globalThis.cityProject?JSON.stringify(globalThis.cityProject.get('gable')??null):localStorage.getItem(key)
    if(raw===last)return
    try{
-     const db=raw?JSON.parse(raw):empty()
+     const db=JSON.parse(raw)||empty()
      // Match Gable's first visit without writing to its catalogue from the map.
      // A positive counter with no remaining records means the user cleared this group.
      for(const t of types){
        const saved=db.types[t.slug]
-       if((t.starter||(!raw&&t===types[0]))&&!saved?.high&&!saved?.houses?.length)
+       if((t.starter||((!raw||raw==='null')&&t===types[0]))&&!saved?.high&&!saved?.houses?.length)
          batch(db,t,starterSeed)
      }
      const live=new Set()

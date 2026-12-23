@@ -1,7 +1,7 @@
 import {expandUnits} from '../units.js'
 import clip from 'polygon-clipping'
 import {trunkFootprint} from '../../../grove/src/asset.js'
-import {dist,sub,add,unit,mul,normal,outline,path,paint,surface,transform,rotate,contains} from '../math.js'
+import {dist,sub,add,unit,mul,normal,outline,path,paint,surface,transform,rotate,contains,nearest} from '../math.js'
 import {roadTypes,medianWidth,laneOffset} from '../roads.js'
 export const roadTool={key:'roads',name:'Roads',minimum:2,closed:false,
  valid:points=>points.length>=2&&points.slice(1).every((v,i)=>dist(v,points[i])>.01),
@@ -52,7 +52,7 @@ function sweep(line,r){
  return clip.union(...pieces)
 }
 const cache=new WeakMap()
-function buffer(road){
+export function buffer(road){
  if(cache.has(road))return cache.get(road)
  const line=curve(road.points),r=road.width/2
  const shape={line,polys:sweep(line,r),outer:road.type==='alley'?null:sweep(line,r+footpathWidth)}
@@ -102,6 +102,11 @@ export function withEntrances(geo,doc){
    const asset=doc.assets[o.assetKey],s=asset.silhouette
    // Street furniture stands on the kerb. Its base must not excavate it.
    if(asset.category==='prop')continue
+   // Only trunks at the pavement can cut a hole in it. Keep the thousands
+   // of garden plants out of the polygon union on every editor refresh.
+   if(asset.category==='tree'&&geo.routes&&!geo.routes.some(r=>r.type!=='alley'&&
+     r.line.some((q,i)=>i&&dist(o.position,nearest(o.position,r.line[i-1],q))<=
+       r.width/2+footpathWidth+asset.record.height*.024+.01)))continue
    if(asset.record?.plan?.site){
      buildings.push(...transform(s.layers.plot,o))
      continue
@@ -112,6 +117,14 @@ export function withEntrances(geo,doc){
    // Extend the actual frontage of a walk or drive across the remaining
    // kerb when it ends on the footpath, including at its outer boundary.
    const edge=s.depth/2
+   // Through forecourts need curb cuts on the far side too. Only cut
+   // the driveway openings, never the entire back of the plot.
+   if(asset.record?.plan?.station?.flow?.through){
+     for(const {x,width} of asset.record.plan.station.flow.exits){
+       const l=x-width/2,r=x+width/2,far=-edge-2*footpathWidth
+       openings.push([[[l,-edge+.01],[l,far],[r,far],[r,-edge+.01]]])
+     }
+   }
    for(const [ring] of [...paths,...driveway])for(let i=1;i<ring.length;i++){
      const [a,z]=ring[i-1],[b,w]=ring[i]
      if(Math.abs(z-edge)>.001||Math.abs(w-edge)>.001||a===b)continue
@@ -127,8 +140,13 @@ export function withEntrances(geo,doc){
  }
  // Only pave entrance cuts. A building that overlaps the verge still
  // removes the kerb, but does not extend the road under its floor.
- const entrances=cuts.length?clip.intersection(geo.verge,clip.union(...cuts)):[]
- const footpaths=clip.difference(geo.verge,entrances,...buildings)
+ const openings=cuts.length?clip.union(...cuts):[]
+ const entrances=cuts.length?clip.intersection(geo.verge,openings):[]
+ // On angled streets, clipping the same edge twice can form a cyclic
+ // ring. Subtract the original openings for generated lots. Keep the
+ // existing polygon ordering for earlier map snapshots.
+ const dressed=Object.values(doc.assets||{}).some(a=>a.record?.buildingLot)
+ const footpaths=clip.difference(geo.verge,dressed?openings:entrances,...buildings)
  const paved=entrances.length?clip.union(geo.roads,entrances):geo.roads
  const pavement=geo.medians?.length?clip.difference(paved,geo.medians):paved
  return {...geo,footpaths,entrances,pavement}

@@ -1,8 +1,6 @@
+import {rng,slotOffset} from '../../shared/core/random.js'
+export {rng,slotOffset}
 export const groups={asymmetry:'Asymmetry',practical:'Practical layout',mix:'Big, medium & small',scale:'Realistic proportions'}
-export function rng(seed){
-  let n=seed>>>0
-  return ()=>{n=(Math.imul(1664525,n)+1013904223)>>>0;return n/4294967296}
-}
 // Coordinated wall, roof, trim, accent and shutter colors
 const palettes=[
  ['#ffdb8d','#ad5232','#fff1c9','#be4032','#655049'],
@@ -12,7 +10,6 @@ const palettes=[
  ['#e7ac83','#555366','#fff0d1','#397066','#365857'],
  ['#f4da9b','#925036','#fff3d5','#af3426','#655040']
 ]
-export const slotOffset=slot=>Math.imul(slot,2246822507)
 export const starterSeed=21
 // Rear wall U points left. Side wall U points toward the street on the left,
 // and toward the garden on the right. Keep 2.8 m plus trim clear at the corner.

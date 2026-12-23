@@ -41,4 +41,4 @@ npm.cmd --prefix world-maker test
 
 Apply the [additional regression commands](README.md#additional-regression-commands) for affected generators. Document the user workflow and recovery path in the owning tool’s README.
 
-Next in priority order — [5. Performance dashboard and benchmark suite](05-bench.md)
+Next in priority order — [05. Large-map performance](05-performance.md)

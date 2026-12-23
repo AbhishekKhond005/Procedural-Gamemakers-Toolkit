@@ -1,10 +1,88 @@
 # Map Maker
 
+## Save a local project
+
+From the toolkit root, run the following commands with Node and the toolkit dependencies installed.
+
+```powershell
+node shared/build-tools.mjs
+node tools/project-server.mjs --project projects/demo
+```
+
+Open the printed loopback URL. Keep the terminal running. To resume later, run the server command with the same folder and open the newly printed URL. The port can change. **Project** opens the tool links, project picker and revision history. **Main** is the folder you launched. **New project** and **Save copy** create separate projects inside its `projects/` directory. The picker identifies them by the first eight characters of their project IDs.
+
+- Open an existing map or edit the current one. Committed edits including undo and redo autosave after 750 ms. **Ctrl+S** flushes pending project changes. Wait for **Project · Saved** before closing. **Export JSON** downloads a standalone v1 map with its placed assets. It excludes project history and unused designs. **Project → Export project** downloads a self-contained project bundle: `{schema: 1, map, editor, dependencies}` with editor-only metadata, pinned catalogue records and the build manifest (toolkit, generator and catalogue versions plus extension SHA-256 hashes). Use **Export project** to move a project between builds or keep a portable backup; use **Export JSON** for World Maker, offline launchers and standalone v1 map tools.
+- Open the other tools through **Project**. World Maker opens the stored map. **Scene** still previews live edits. Use the generators' normal save controls for the design you want to keep. Map Maker refreshes changed catalogue cards. Check **Project** for dependent map IDs after a catalogue event. Existing placements keep their embedded designs.
+- To bring designs from an offline profile, use the original file launchers in that profile to export JSON. In project mode, import Gable and Asset Maker catalogues in their own tools. Review duplicate IDs before confirming a catalogue replacement. Import Grove tree JSON in Map Maker under **Assets**. Import a unit in Workbench and choose **Save unit**. An imported unit receives a new ID.
+- Each project has one active map. Opening another JSON in Map Maker commits a replacement. Choose **Save copy** first if you want a separate project. Copies start their own history.
+
+## Edit placements in Scene
+
+Open a map and choose **Scene** in Map Maker. In the paired World Maker window choose **Edit**. Select a placement in either view. Shift-click to add or remove placements. Search the Scene list by asset name, type or ID. **Group** makes a set move together, with the first selected placement as the pivot. **Ungroup** lets you pick its members separately.
+
+- Choose **Move** for XZ, **Yaw** for rotation around Y or **Lift** for trees and non-rail props. Switch **World** to **Local** to follow the pivot’s orientation. Drag a handle to preview the selection bounds. Release to check all footprints together or press **Esc** to cancel. Grid, turn and surface snapping use 0.25 m, 15° and 8 cm respectively. Hold **Alt** during a drag to bypass them. **Apply pose** takes exact world coordinates in metres and yaw in degrees.
+- **Lock** protects placements in both views. **Hide** and **Isolate** affect the editing views. Use the searchable list to show a hidden item again, or **Show all** to end isolation. Hidden placements still occupy their footprints and appear during Play. Under **Camera bookmarks**, enter a name and save the view. Reusing a name updates that bookmark.
+- **Duplicate** places a copy to the right and checks clearance. If it cannot fit, make space or use Plan's single-placement copy tool to choose a free spot. **Delete**, **Ctrl+D**, **Ctrl+Z** and **Ctrl+Y** operate on the shared selection and history. A drag takes one undo step. Click outside text fields to use shortcuts.
+- Under **Replace or edit source**, choose a compatible design already on the map or open **Edit source**. A tree opens in Grove, a building in Gable, a prop in Asset Maker and a unit in Workbench. Picked unit parts select their parent. Edit the individual parts in the Workbench copy. Choose **Send copy to Scene**, check the target selection and choose **Apply to selection**. If you change selection first, choose the edited copy again in the list. Applying preserves placement IDs, transforms and editor metadata. Other placed copies keep their previous design.
+
+Map Maker validates every edit. If a drag fails or the map changes while you are editing, the preview clears. Check the message and retry on the latest revision. Reload Scene to reconnect. Turn off **Edit** for the original viewer controls. **Play** suspends Scene edits until exit. Save the project to retain placements, groups, visibility and bookmarks across reloads. Undo and redo are shared while the Plan stays open. Use project revision history after closing it. Portable map JSON contains the placements without editor preferences.
+
+## Recover a project
+
+**Conflict** means another tab saved first. Keep the tab open. Use **Project → Compare** to see local and server map counts and changed sections. Choose **Save copy** to keep the local version separately, or **Reopen** to load the server version and discard pending edits. If a tab shows **New revision**, reopen before continuing to edit the same data.
+
+For a temporary connection failure, keep the tab open. Failed writes retry after three seconds. You can also choose **Retry**. If the server stops, export pending work before leaving the old tab, restart the server with the same folder, and use the new URL. Import your export if necessary. Unpublished edits exist only in memory.
+
+To recover an older snapshot, open **Project** and choose **Earlier** until the date, ID and placement count match. **Restore as new revision** restores the map and catalogues together and retains the intervening history. Use it from a saved tab. Reopen other editors afterward.
+
+Back up the entire project folder while the server is stopped. `project.json` points to the last published revision. Leave the revision files and versioned collections intact. A hard stop may leave unreferenced files or a `publish.lock` containing the writer process ID. If saving stays blocked, stop all servers for that folder, verify that the writer has exited and move the stale lock out of the folder before restarting. Only one server per project should run at a time.
+
+Opening a project validates its schema, editor references and required generator, extension and catalogue versions before it becomes editable. If a newer build wrote the project, Map Maker reports `Unavailable dependency: ...`, `Unknown required version ...`, or `Unsupported ...` and leaves the open project and stored head unchanged. Do not edit revision files or downgrade data in place. Reopen the folder with the build that wrote it, or restore the pinned extension/catalogue files listed in the exported project manifest and `shared/build-manifest.json`. The build manifest records generator and catalogue versions and each installed extension's SHA-256 hash; compare them to restore the matching build. A plain v1 map with an unsupported generator version is rejected the same way and the currently open map stays loaded.
+
+Schema migrations run on copies in memory. Loading an older revision or map never rewrites the stored file or revision; publish a new revision or export a new map after reviewing it. To recover an older compatible snapshot, use **Earlier** and **Restore as new revision** in the project dialog. For rollback, keep the project folder intact, export **Export JSON** or **Export project**, and open the files with the compatible build or original offline launchers.
+
+For offline use, export the map and any separate catalogues you need, then open the original file launchers. Their browser storage and **Save** download behavior are unchanged.
+
+## Preview an edit in 3D
+
+Open a map such as [Garden District](examples/Garden%20District.json) or draw land. Click **Scene** to open World Maker alongside Map Maker. Allow the pop-up if prompted. Keep both folders side by side and launch both tools from local files or serve them together on the same origin.
+
+Move a house, finish a road or use **Undo** and **Redo**. Scene updates after a 150 ms pause and keeps your view and lighting. Unfinished strokes and pointer movements stay in Map Maker. **Save** still exports a JSON file. Live preview itself never saves the project.
+
+In Scene, choose **Play** or press **P**, then click open ground or a station platform. Press **Enter** instead to try the ground directly below the camera. Choose another spot if blocked. Use **WASD** to move and drag to look around. You can switch back to Map Maker while playing. **Esc** in Scene restores the camera, clears temporary interactions and applies the newest edit made during Play.
+
+If a revision fails, the header identifies the last displayed revision. Use **Retry** for a transient failure or correct the map in Map Maker and let Scene update. Reload the Scene window to reconnect, or close it and choose **Scene** again. Keep Map Maker open until you have saved any edits you want to keep.
+
 ## Generate a district
 
 Choose **City** in the top toolbar. Set the size, neighborhood mix and metro type. Enter a seed to repeat a layout, or use **Shuffle** for another. **Generate** replaces the current map in one undoable edit. Save a copy of any work you want to keep before closing the editor.
 
-[Open the example JSON](examples/District-21-dense.json) in Map Maker or World Maker. It uses seed 21, 16 blocks, Mixed and Street level. The [earlier version of this district](examples/District-21.json) remains available for comparison. For a generated map, use **Save** and open the downloaded JSON in World Maker. Saving a copy under `map-maker/maps/` also makes it available in World Maker's launcher.
+### Adaptive blocks
+
+Choose 1–6 columns and 1–6 rows independently. The grid sets the scale. Streets can stop at T junctions or skip a connection to make a longer block. **Mixed** varies with the seed. Choose **Residential** for more homes, **Commercial street** to leave out ordinary houses or **Redevelopment** for more worksites.
+
+The generator routes the metro before placing buildings. **Automatic** rarely adds rail to the smallest maps. **Cross-city line** requests a street-level route between two map edges. Short routes can be straight. Choose **No metro** to leave the land free for buildings. For elevated routes, choose **Classic grid**.
+
+Lots face streets, and drive-through petrol stations need a second road at the rear. Alleys follow gaps between buildings. Narrow homes or shops can face service lanes. The generator fits AC units, electrical panels, pipes and vents to walls, clusters refuse along curbs and lanes, and plants gardens on both sides of fences. Tree crowns can shade the sidewalk while the trunks stay on green ground.
+
+Zoom in to see individual plant and prop markers. Open **Scene**, select a dressed building and choose **Replace or edit source → Edit source** to adjust its parts in [Asset Workbench](../asset-workbench/README.md). For large districts use **Preview quality → Auto** or **Safe**. [See the 4 × 4 block up close](examples/block-mixed-4x4-21.png).
+
+Open any of these maps in Map Maker or World Maker. To regenerate them, leave **Include my catalogue designs** off.
+
+| Map | Neighborhood | Seed | Metro | What to look for |
+| --- | --- | --- | --- | --- |
+| [4 × 4](examples/mixed-4x4-21.json) | Mixed | 21 | Automatic | 130 lots, 11 alleys, 1,666 trees, all four construction stages and three petrol stations |
+| [1 × 1](examples/works-1x1-317.json) | Redevelopment | 317 | No metro | Two worksites without a petrol station |
+| [2 × 1](examples/commercial-2x1-2481.json) | Commercial street | 2481 | Automatic | [Shops at night](examples/night-commercial-2x1-2481.png), apartments and a drive-through station |
+| [2 × 4](examples/mixed-2x4-21.json) | Mixed | 21 | Cross-city line | A route along the longer axis with three metro stops |
+
+![The 4 × 4 example in World Maker](examples/world-mixed-4x4-21.png)
+
+See the [planning rules and Prototype 4 reference](docs/district-rules.md) and [generator](src/district/index.js). From this folder, run `node tests/district.mjs` for the four examples, `npm run test:district-sizes` to check every grid size or `node tests/district-views.mjs` to preview the saved examples in both editors.
+
+### Classic grid
+
+[Open the example JSON](examples/District-21-dense.json) in Map Maker or World Maker. It uses seed 21, 16 blocks, Mixed and Street level. The [earlier version of this district](examples/District-21.json) remains available for comparison. Choose **Scene** for a live preview or **Save** to open a copy separately. Saving a copy under `map-maker/maps/` also makes it available in World Maker's launcher.
 
 ![Mixed district in World Maker](examples/District-21-dense.jpg)
 
@@ -66,3 +144,9 @@ The root format is **map-maker**, version **1**. All geometry uses [x,z] points 
 - assets is keyed by assetKey and deduplicated across placements. Each entry holds category, assetId, seed, generatorVersion, record and silhouette. For houses use Gable's matching build(record.plan, record.seed) from src/model.js, then transform the result using the instance position and rotation. The resolved plan includes color edits, dimensions, openings and the chosen variant. The version identifies the renderer contract. Keep the matching generator code with archived projects. A changed design under the same permanent ID gets a separate snapshot key. Meshes and image thumbnails are not embedded.
 
 See [EXTENDING.md](docs/EXTENDING.md) for development and registration.
+
+## Large maps
+
+Shift-click **Scene** to open a new Safe preview window. If Scene is already open, change **Preview quality** there. Close Scene to continue in Plan alone. **F3** toggles timings for generation, collision checks, drawing, history, serialization, preview transfer and acknowledgement as they occur. Download the report as JSON from the panel.
+
+The editor indexes immutable placement lists in 64 metre cells and preserves exact collision checks. Selection and active strokes stay live over cached terrain. Add `?noCache` to compare uncached terrain drawing. Undo keeps up to 100 changes, with sparse object replacements between full checkpoints. Plain v1 exports and recovery revisions keep their existing format. See [the performance report](../update-plans/05-results.md).

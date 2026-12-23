@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "toolkitVersion": "city-toolkit/1",
+  "generators": {
+    "asset-maker": {
+      "id": "asset-maker",
+      "category": "prop",
+      "version": "asset-maker/1",
+      "supported": [
+        "asset-maker/1"
+      ]
+    },
+    "gable": {
+      "id": "gable",
+      "category": "house",
+      "version": "gable/1.1.0",
+      "supported": [
+        "gable/1.0.0",
+        "gable/1.1.0"
+      ]
+    },
+    "grove": {
+      "id": "grove",
+      "category": "tree",
+      "version": 1,
+      "supported": [
+        1
+      ]
+    },
+    "workbench": {
+      "id": "workbench",
+      "category": "unit",
+      "version": "workbench/1",
+      "supported": [
+        "workbench/1"
+      ]
+    }
+  },
+  "catalogues": {
+    "gable": {
+      "version": 1,
+      "key": "gable.catalogue.1",
+      "generator": "gable"
+    },
+    "grove": {
+      "version": 1,
+      "key": "grove.trees.1",
+      "generator": "grove"
+    },
+    "props": {
+      "version": 1,
+      "key": "asset-maker.catalogue.1",
+      "generator": "asset-maker"
+    },
+    "units": {
+      "version": 1,
+      "key": "workbench.unit.1",
+      "generator": "workbench"
+    }
+  },
+  "extensions": [
+    {
+      "tool": "asset-maker",
+      "file": "./asset-maker/extensions/building-utilities.js",
+      "sha256": "01af360865ba2db67cb02793bd354cc49ecffed9eacd558a9bd60ea225b2034d",
+      "bytes": 8110
+    }
+  ]
+}

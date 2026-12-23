@@ -7,11 +7,14 @@ import {attachLights} from './lighting.js'
 import {metres} from '../../shared/units.js'
 import {pickDoor,toggleDoor} from '../../shared/door-controls.js'
 import {moveLeaf} from '../../gable/src/fence.js'
+import {sourceCopy,sourceMode} from '../../shared/source-copy.js'
 const $=id=>document.getElementById(id),feed=location.hash==='#map-catalogue'
+const project=globalThis.cityProject
+const stored=()=>project?JSON.stringify(project.get('props')??null):localStorage.getItem(storageKey)
 let db=starter()
 read()
 function read(){try{
- db=restore(JSON.parse(localStorage.getItem(storageKey)))
+ db=restore(JSON.parse(stored()))
  // Add examples once to older catalogues, preserving user removals and edits.
  const oldHydrants=!db.hydrants&&!db.items.some(i=>types.get(i.asset.record.type).patterns)
  const seen=new Set(db.extensionTypes??[])
@@ -33,7 +36,7 @@ function publish(){parent.postMessage({channel:'asset-maker.catalogue/1',groups:
 if(feed){
  document.body.hidden=true
  let last
- const refresh=()=>{const raw=localStorage.getItem(storageKey);if(raw===last)return;last=raw;read();publish()}
+ const refresh=()=>{const raw=stored();if(raw===last)return;last=raw;read();publish()}
  addEventListener('storage',e=>{if(e.key===storageKey||!e.key)refresh()})
  setInterval(refresh,1500);refresh()
 }else start()
@@ -186,9 +189,12 @@ function start(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([value],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  }
  function save(){
+  if(sourceMode)return
   db.extensionTypes=[...new Set([...(db.extensionTypes??[]),...db.items
    .map(i=>types.get(i.asset.record.type)).filter(t=>t.extension).map(t=>t.id)])]
-  db.metroCurve=db.metroBridge=db.metro=db.hydrants=db.props=true;localStorage.setItem(storageKey,JSON.stringify(db));$('status').textContent='Catalogue saved. Available in Map Maker.'}
+  db.metroCurve=db.metroBridge=db.metro=db.hydrants=db.props=true
+  if(project)return project.save('props',db)
+  localStorage.setItem(storageKey,JSON.stringify(db));$('status').textContent='Catalogue saved. Available in Map Maker.'}
  const thumbnails=new WeakMap()
  let page=0
  const size=12
@@ -359,9 +365,20 @@ function start(){
  $('export').onclick=()=>download(JSON.stringify(db,null,2),'asset-maker-catalogue.json')
  $('import').onclick=()=>$('file').click()
  $('file').onchange=async e=>{
-  try{const input=JSON.parse(await e.target.files[0].text());db=restore(input.category==='prop'?{format:'asset-maker',version:1,items:[{asset:input,bookmarked:false}]}:input);save();cards()}
+  try{
+   const input=JSON.parse(await e.target.files[0].text())
+   const next=restore(input.category==='prop'?{format:'asset-maker',version:1,items:[{asset:input,bookmarked:false}]}:input)
+   if(project){
+    const ids=new Set(db.items.map(i=>i.asset.assetId))
+    const duplicates=next.items.map(i=>i.asset.assetId).filter(id=>ids.has(id))
+    if(!confirm('Replace the project catalogue? Duplicate IDs: '+(duplicates.join(', ')||'none')))return
+   }
+   db=next;save();cards()
+  }
   catch(err){$('status').textContent=err.message}e.target.value=''
  }
  addEventListener('storage',e=>{if(e.key===storageKey&&!$('viewer').open){read();cards()}})
- picker();cards()
+ picker()
+ if(sourceMode)sourceCopy('prop',asset=>open({asset,bookmarked:false}),()=>item.asset)
+ else cards()
 }

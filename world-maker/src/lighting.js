@@ -127,11 +127,11 @@ function weatherMaterial(material,field,floor,contact,lamps){
 }
 
 // One soft contact mask per map. No geometry, decals or changes to facade UVs.
-function wallContact(polygons){
+function wallContact(polygons,cap){
  const canvas=document.createElement('canvas')
  const b=polygons.length?bounds(polygons):{x:0,z:0,right:0,end:0}
  const x=b.x-3,z=b.z-3,w=b.right+3-x,d=b.end+3-z
- const scale=Math.min(10,1536/Math.max(w,d))
+ const scale=Math.min(10,Math.min(1536,cap)/Math.max(w,d))
  canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(d*scale)
  const ctx=canvas.getContext('2d')
  ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height)
@@ -193,7 +193,7 @@ export function outdoors(scene,renderer){
  return {
    sun,
    prepare(root,polygons=[]){
-     root.userData.contact??=wallContact(polygons)
+     root.userData.contact??=wallContact(polygons,root.userData.cap||1536)
      root.traverse(mesh=>{
        if(!mesh.isMesh)return
        for(const m of [mesh.material].flat()){
@@ -269,9 +269,9 @@ export function worldLighting(root,scene){
       }
     },
     bake(){
-      const field=bakeLamps(sources)
+      const field=bakeLamps(sources,sources,root.userData.cap)
       if(field){
-        field.eveningMap=bakeLamps(sources.filter(e=>!e.street),sources)?.map
+        field.eveningMap=bakeLamps(sources.filter(e=>!e.street),sources,root.userData.cap)?.map
         field.activeMap={value:field.map}
       }
       root.userData.lampField=field

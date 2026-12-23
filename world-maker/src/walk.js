@@ -9,11 +9,13 @@ const $=id=>document.getElementById(id)
 const groundNames=new Set(['Grass','Footpaths','Pavement'])
 
 // Keep only nearby triangles for movement. Dynamic leaves are refreshed as they move.
+import {Cells} from '../../shared/cells.js'
+const xz=({min,max})=>({x:min.x,z:min.z,right:max.x,end:max.z})
 function walkingSurface(world){
- const fixed=[],doors=[],trees=[]
+ const fixed=new Cells(),all=[],doors=[],trees=[]
  world.root.updateMatrixWorld(true)
  world.root.traverse(m=>{
-   if(!m.isMesh||m.userData.lightPool)return
+   if(!m.isMesh||m.userData.visualBatch||m.userData.lightPool)return
    if(m.name==='Leaves')return
    if(m.name==='Bark'){
      trees.push({pos:m.getWorldPosition(new V()),r:m.parent.userData.height*.024})
@@ -23,7 +25,11 @@ function walkingSurface(world){
    let parent=m.parent
    while(parent&&!world.moving.has(parent))parent=parent.parent
    if(parent)doors.push(m)
-   else fixed.push({m,box:new T.Box3().setFromObject(m)})
+   else{
+     const box=new T.Box3().setFromObject(m)
+     const item={m,box}
+     fixed.add(item,xz(box));all.push(item)
+   }
  })
  const region=new T.Box3(),center=new V(Infinity,0,0),local=[],dynamic=[]
  const a=new V(),b=new V(),c=new V(),bounds=new T.Box3(),matrix=new T.Matrix4()
@@ -51,7 +57,7 @@ function walkingSurface(world){
      center.copy(p)
      region.setFromCenterAndSize(p,new V(6,10,6))
      local.length=0
-     for(const {m,box} of fixed)if(box.intersectsBox(region))collect(m,local)
+     for(const {m,box} of world.settings?.cells===false?all:fixed.query(xz(region)))if(box.intersectsBox(region))collect(m,local)
      changed=true
    }
    if(changed){
@@ -85,7 +91,7 @@ function walkingSurface(world){
  return {move,invalidate(){changed=true}}
 }
 
-export function walkMode(camera,controls,renderer,render,getWorld,scene){
+export function walkMode(camera,controls,renderer,render,getWorld,scene,onExit){
  const follow=followCamera(scene,camera)
  const canvas=renderer.domElement,keys=new Set(),animated=new Set(),feet=new V()
  const ray=new T.Raycaster(),help=$('help'),original=help.innerHTML
@@ -191,17 +197,20 @@ export function walkMode(camera,controls,renderer,render,getWorld,scene){
    document.body.classList.toggle('third',third)
    document.body.classList.toggle('placing',placing)
    $('walk').setAttribute('aria-pressed',active||placing)
-   $('walk').querySelector('span').textContent=active?'Exit walk':placing?'Cancel':'Walk'
+   const live=document.body.classList.contains('live')
+   const mode=live?'Play':'Walk'
+   $('walk').querySelector('span').textContent=active?'Exit '+mode.toLowerCase():placing?'Cancel':mode
    $('aim').hidden=!active
    $('viewMode').hidden=!active
    $('viewMode').textContent=third?'First person (V)':'Third person (V)'
    if(!active)$('action').hidden=true
-   if(placing)help.textContent='Click open ground or a station platform · Esc to cancel'
+   if(placing)help.textContent='Click open ground or a station platform'+(live?' · Enter below camera':'')+' · Esc to cancel'
    else if(active)help.textContent='WASD move · Shift run · '+(document.pointerLockElement===canvas?'Mouse':'Drag')+' look · E interact · V camera'+(third?' · Scroll zoom':'')+' · Esc exit'
    else help.innerHTML=original
  }
  function exit(){
    if(!active&&!placing)return
+   const played=active
    placing=active=false
    if(getWorld()){
      updateEntrances()
@@ -223,14 +232,16 @@ export function walkMode(camera,controls,renderer,render,getWorld,scene){
    }
    updateUI()
    render()
+   if(played)onExit?.()
  }
  function choose(){
-   if(!getWorld())return
+   if(!getWorld()||$('walk').disabled)return
    if(placing||active)return exit()
    placing=true
    updateUI()
  }
  function enter(){
+   if($('walk').disabled)return
    const world=getWorld()
    const hit=ray.intersectObject(world.root)[0]
    const platform=hit?.object.name==='Metro paving'&&hit.face.normal.y>.99
@@ -254,7 +265,8 @@ export function walkMode(camera,controls,renderer,render,getWorld,scene){
    active=dirty=true
    updateUI()
    schedule()
-   canvas.requestPointerLock?.()?.catch(()=>{})
+   // Keep the pointer available to edit the plan without ending live Play.
+   if(!document.body.classList.contains('live'))canvas.requestPointerLock?.()?.catch(()=>{})
  }
  $('walk').onclick=choose
  function switchView(){
@@ -299,8 +311,16 @@ export function walkMode(camera,controls,renderer,render,getWorld,scene){
    schedule()
  })
  addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='INPUT')return
+   if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
    if(e.code==='Escape')return exit()
+   if(placing&&e.code==='Enter'&&document.body.classList.contains('live')){
+     e.preventDefault()
+     ray.ray.origin.copy(camera.position)
+     ray.ray.direction.set(0,-1,0)
+     ray.far=Infinity
+     enter()
+     return
+   }
    if(!e.repeat&&e.code==='KeyP')return choose()
    if(!active)return
    if(e.code==='KeyV'&&!e.repeat)switchView()

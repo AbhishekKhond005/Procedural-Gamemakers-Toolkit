@@ -6,12 +6,7 @@ import {surfaces} from './surfaces.js'
 
 export const tau=Math.PI*2
 export const field=(label,choices,value=choices[0])=>({label,choices,default:value})
-export function random(seed){
- return ()=>{
-  seed=(Math.imul(seed,1664525)+1013904223)>>>0
-  return seed/4294967296
- }
-}
+export {random} from '../../../shared/core/random.js'
 
 // Indexed patches. Coincident end columns need distinct UVs but a common normal.
 export function grid(cols,rows,sample,wrap=false){

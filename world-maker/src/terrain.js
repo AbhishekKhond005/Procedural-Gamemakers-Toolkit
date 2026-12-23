@@ -112,10 +112,10 @@ export const kerbY=roadY+footpathHeight
 export function terrain(doc,group){
  const geo=derive(doc)
  if(!geo.land.length)throw Error('This map has no land. Draw land in Map Maker first.')
- const decks=geo.entrances.length?[geo.entrances]:[]
+ const decks=!group.userData.safe&&geo.entrances.length?[geo.entrances]:[]
  for(const o of doc.objects){
    const a=doc.assets[o.assetKey]
-    if(a.category==='house'&&(a.record.plan.parking==='basement'||a.record.plan.station||a.record.plan.site))
+    if(!group.userData.safe&&a.category==='house'&&(a.record.plan.parking==='basement'||a.record.plan.station||a.record.plan.site))
      decks.push(transform(a.silhouette.layers.plot,o))
  }
  const grass=decks.length?clip.difference(geo.plots,...decks):geo.plots

@@ -7,10 +7,13 @@ import {landTool,simplify} from '../../map-maker/src/tools/land.js'
 import {roadTool} from '../../map-maker/src/tools/road.js'
 import {roadTypes} from '../../map-maker/src/roads.js'
 import {instance} from '../../map-maker/src/tools/place.js'
-import {uid,add,sub,wrap,dist} from '../../map-maker/src/math.js'
+import {uid,add,sub,wrap,dist,rotate} from '../../map-maker/src/math.js'
 import {metres,sceneUnits} from '../../shared/units.js'
 import {compose,library,storeUnit,publish} from './unit.js'
 import {viewport} from './scene.js'
+import {sourceCopy} from '../../shared/source-copy.js'
+import {dressLot,canDress} from '../../map-maker/src/district/lot.js'
+import {starter} from '../../asset-maker/src/assets.js'
 
 if(location.hash==='#map-catalogue')publish()
 else editor()
@@ -19,7 +22,7 @@ function editor(){
  const $=id=>document.getElementById(id),canvas=$('view'),view=viewport(canvas)
  const status=text=>$('status').textContent=text
  const pens={land:landTool,roads:roadTool},history=[]
- let free=false,drawing=false
+ let free=false,drawing=false,buildingLot=false
  let doc=blank(),id=uid(),selected,mode,points=[],pending,drag,snap=false,dirty=false
  const current=()=>doc.objects.find(o=>o.instanceId===selected)
  const key=f=>f.instanceId||f.id
@@ -29,7 +32,11 @@ function editor(){
   if(history.length>50)history.shift()
   dirty=true
  }
- function asset(target=id){return compose(doc,target,$('name').value.trim()||'Untitled unit')}
+ function asset(target=id){
+  const result=compose(doc,target,$('name').value.trim()||'Untitled unit',buildingLot)
+  if(buildingLot)result.record.buildingLot=true
+  return result
+ }
  function preview(){
   const c=$('plan'),ctx=c.getContext('2d')
   ctx.clearRect(0,0,c.width,c.height)
@@ -44,6 +51,7 @@ function editor(){
   const o=current()
   $('transform').hidden=!o
   $('delete').disabled=!selected
+  $('dress').hidden=!o||!canDress(doc.assets[o.assetKey])
   if(o)for(const [k,n] of Object.entries({x:metres(o.position[0]),z:metres(o.position[1]),y:metres(o.elevation),yaw:o.rotation}))
    $(k).value=+n.toFixed(3)
   view.select(selected)
@@ -147,6 +155,30 @@ function editor(){
   for(const m of tree.children){m.geometry.dispose();m.material.dispose()}
   return asset
  })
+ let garden
+ $('dress').onclick=()=>{
+  const o=current()
+  if(!o)return
+  const base=doc.assets[o.assetKey]
+  const occupied=doc.objects.filter(p=>p!==o).map(p=>{
+   const s=doc.assets[p.assetKey].silhouette
+   return {position:rotate(sub(p.position,o.position),-o.rotation),radius:Math.hypot(s.width,s.depth)/2}
+  })
+  garden??=['Dogwood','Redbud','Cypress','Boxwood','Spirea','Juniper','Fescue','Sedge','Switchgrass'].map((family,i)=>{
+   const tree=generate({family,seed:620+i,height:[3.6,3,4,.85,1,.65,.38,.55,.85][i],spread:1,density:.7,size:1,season:'Summer'})
+   const asset=assetOf(tree)
+   for(const m of tree.children){m.geometry.dispose();m.material.dispose()}
+   return asset
+  })
+  const unit=dressLot(base,[...starterTrees,...garden,...starter().items.map(i=>i.asset)],crypto.getRandomValues(new Uint32Array(1))[0],occupied)
+  if(!unit)return status('No clear spaces on this plot. Try a different building.')
+  const point=p=>add(o.position,rotate(p,o.rotation))
+  const parts=unit.record.doc.objects.slice(1).map(part=>({...part,instanceId:uid(),
+   position:point(part.position),rotation:wrap(o.rotation+part.rotation),elevation:(o.elevation||0)+part.elevation}))
+  const land=doc.land.length?doc.land:unit.record.doc.land.map(l=>({id:uid(),points:l.points.map(point)}))
+  change({...doc,land,assets:{...doc.assets,...unit.record.doc.assets},objects:[...doc.objects,...parts]},null)
+  status('Added '+parts.length+' details. Undo to try a different arrangement.')
+ }
  catalogue((a,e)=>{
   tool('place',a)
   window.addEventListener('pointerup',up=>{
@@ -214,7 +246,7 @@ function editor(){
  function load(a){
   if(dirty&&!confirm('Discard unsaved changes?'))return
   tool('select')
-  doc=a?.record.doc??blank();id=a?.assetId??uid()
+  doc=a?.record.doc??blank();id=a?.assetId??uid();buildingLot=!!a?.record.buildingLot
   $('name').value=a?.record.name??'New unit'
   history.length=0;dirty=false;refresh(null);view.fit()
   if(!a)tool('land')
@@ -245,6 +277,7 @@ function editor(){
  $('file').onchange=async e=>{
   try{
    const a=validateUnit(JSON.parse(await e.target.files[0].text()))
+   if(globalThis.cityProject&&library().some(u=>u.assetId===a.assetId)&&!confirm('Duplicate unit '+a.assetId+'. Import as a new copy?'))return
    a.assetId=a.silhouette.id=uid()
    load(a);if(id===a.assetId)dirty=true
   }catch(err){status(err.message)}
@@ -265,4 +298,5 @@ function editor(){
  window.addEventListener('blur',()=>{snap=false})
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
  list();refresh();view.fit();tool('land')
+ sourceCopy('unit',a=>load({...validateUnit(a),assetId:uid()}),()=>asset())
 }

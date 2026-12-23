@@ -101,14 +101,26 @@ export function catalogue(onDrag,workbench=false,starterTrees=[]){
  $('importTree').onclick=()=>$('treeFiles').click()
  $('treeFiles').onchange=async e=>{
    try{
-     const assets=await Promise.all([...e.target.files].map(async f=>JSON.parse(await f.text())))
+     const files=[...e.target.files]
+     e.target.value=''
+     const assets=await Promise.all(files.map(async f=>JSON.parse(await f.text())))
      if(!assets.every(valid))throw Error()
-     for(const a of assets)imported.set(a.assetId,a)
+     const project=globalThis.cityProject
+     if(project){
+       const trees=new Map((project.get('grove')?.items||[]).map(i=>[i.asset.assetId,i]))
+       const duplicates=[]
+       for(const asset of assets){
+         if(trees.has(asset.assetId))duplicates.push(asset.assetId)
+         trees.set(asset.assetId,{asset})
+       }
+       if(duplicates.length&&!confirm('Replace duplicate trees? '+duplicates.join(', ')))return
+       project.save('grove',{items:[...trees.values()]})
+       saved=Array.from(trees.values(),i=>i.asset)
+     }else for(const a of assets)imported.set(a.assetId,a)
      trees()
      selector.value='tree/saved'
      display()
    }catch{alert('Choose tree JSON exported by Grove.')}
-   e.target.value=''
  }
  function offline(){
    if(groups.length)return

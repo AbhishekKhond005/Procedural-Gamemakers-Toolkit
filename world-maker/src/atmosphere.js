@@ -112,6 +112,7 @@ export function atmosphere(renderer,type){
    const {x:w,y:h}=renderer.getDrawingBufferSize(size)
    beauty.setSize(w,h)
    glow.setSize(Math.max(1,Math.ceil(w/4)),Math.max(1,Math.ceil(h/4)))
+   renderer.targetBytes=(w*h*((type===T.HalfFloatType?8:4)+4)*(1+samples)+glow.width*glow.height*(type===T.HalfFloatType?8:4))
    renderer.setRenderTarget(beauty)
    renderer.render(scene,camera)
    const altitude=Math.abs(camera.position.y)

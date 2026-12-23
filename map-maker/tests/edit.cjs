@@ -1,13 +1,16 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url')
 ;(async()=>{
+ const {sceneUnits}=await import('../../shared/units.js')
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--enable-unsafe-swiftshader']})
  try{
  const page=await browser.newPage({viewport:{width:1360,height:850}})
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  page.setDefaultTimeout(6000)
- await page.goto(pathToFileURL(path.resolve('index.html')).href)
+ // Cold navigation includes Gable's starter previews. Match the catalogue's
+ // 12 s startup window while keeping the 6 s limit for every edit below.
+ await page.goto(pathToFileURL(path.resolve('index.html')).href,{timeout:12000})
  const click=(x,y)=>page.mouse.click(x,y)
  const key=k=>page.keyboard.press(k)
  const drag=async(a,b,button='left')=>{
@@ -53,7 +56,9 @@ const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('n
  await click(288,495);await page.mouse.dblclick(1180,495)
  let map=await save()
  assert.equal(map.roads.length,1)
- assert.equal(map.roads[0].width,4.5)
+ assert.equal(await page.inputValue('#width'),'4.5')
+ assert.equal(map.metadata.unitsPerMetre,.9)
+ assert.equal(map.roads[0].width,sceneUnits(4.5))
  assert.equal(map.plots.length,2)
  await key('v');await click(450,495)
  await page.mouse.dblclick(620,495)
@@ -70,6 +75,7 @@ const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('n
  assert.equal((await save()).plots.length,3)
  await key('Control+y')
  await page.click('#place')
+ await page.selectOption('#group','house/suburban')
  await page.locator('#cards button').first().waitFor()
  // Use a single connected footprint. The starter cottage also includes a detached shed.
  const card=async()=>{const b=await page.locator('[data-asset="suburban-1.2"]').boundingBox();return [b.x+32,b.y+36]}

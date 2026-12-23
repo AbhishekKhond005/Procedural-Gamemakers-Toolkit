@@ -7,10 +7,13 @@ import '../../gable/types/suburban.js'
 import {draft} from '../../gable/src/core.js'
 import {build} from '../../gable/src/model.js'
 import {generate,families} from './tree.js'
-import {familyHabit} from './families.js'
+import {familyHabit,plantGroups,plantGroup,heightRange} from './families.js'
 import {assetOf,key,valid} from './asset.js'
+import {sourceCopy} from '../../shared/source-copy.js'
 const $=id=>document.getElementById(id)
+const project=globalThis.cityProject
 function library(){
+ if(project)return (project.get('grove')?.items||[]).filter(i=>valid(i.asset))
  try{return JSON.parse(localStorage.getItem(key)||'[]').filter(i=>valid(i.asset))}
  catch{return []}
 }
@@ -48,10 +51,29 @@ function start(){
  scene.add(floor,grid)
  let family='Oak',tree,asset,house,top=false,box,frame,outline
  const icons=['M17 31V18M7 24C-2 22 1 12 6 12C4 4 12 3 15 5C20 -1 30 5 28 11C37 15 32 25 26 24Z','M17 2L26 9L25 12L32 18L27 25L17 27L6 24L2 17L10 11L9 8Z','M13 25Q4 22 10 14Q6 10 13 7Q16 -3 22 6Q29 10 25 15Q32 22 21 24Z','M17 2Q22 1 23 19Q23 27 17 28Q9 27 11 18Q12 3 17 2','M2 28Q0 3 17 4Q33 3 32 28L26 22L25 26L20 17L12 20L9 27L7 21Z','M17 1L25 13H22L29 21H25L32 28H2L9 21H5L12 13H9Z']
+ const group=$('group')
+ for(const label of ['Trees',...Object.keys(plantGroups)])group.add(new Option(label,label))
+ group.onchange=()=>{family=plantGroups[group.value]?.[0]??'Oak';defaults()}
+ function selectFamily(){
+  group.value=plantGroup(family)??'Trees'
+  for(const b of $('families').children)b.hidden=(plantGroup(b.textContent)??'Trees')!==group.value
+  const [min,max,step]=heightRange(family)
+  Object.assign($('height'),{min,max,step})
+ }
+ const shapes={
+ Dogwood:'M2 19Q0 12 11 12Q14 4 23 9L28 13Q35 13 32 19L20 20L15 23Z',
+ Redbud:'M5 21Q0 9 10 10Q15 1 23 8Q35 10 29 21L16 26Z',
+ Cypress:'M17 1Q30 30 17 31Q4 30 17 1',
+ Boxwood:'M3 28Q0 8 17 8Q34 8 31 28Z',
+ Spirea:'M4 29Q-1 13 11 17Q14 2 22 15Q35 11 30 29Z',
+ Juniper:'M1 28L7 20L14 22L19 14L24 22L33 19L30 28Z',
+ Fescue:'M11 31L2 13L13 23L10 7L17 20L22 8L21 24L32 12L23 31Z',
+ Sedge:'M14 31Q11 17 1 24Q6 13 14 22Q11 10 4 9Q16 8 18 22Q26 9 33 20Q24 17 20 31Z',
+ Switchgrass:'M13 32L5 6L15 22L17 1L20 23L29 5L21 32Z'}
  Object.keys(families).forEach(name=>{
   const i=['Oak','Maple','Birch','Poplar','Willow','Pine'].indexOf(familyHabit(name))
   const btn=document.createElement('button')
-  btn.innerHTML='<svg viewBox="0 0 34 35"><path d="'+icons[i]+'"/><path d="M16 34L17 14L19 34" fill="#574936"/></svg>'+name
+  btn.innerHTML='<svg viewBox="0 0 34 35"><path d="'+(icons[i]??shapes[name])+'"/><path d="M16 34L17 14L19 34" fill="#574936"/></svg>'+name
   btn.onclick=()=>{family=name;defaults()}
   $('families').append(btn)
  })
@@ -61,6 +83,7 @@ function start(){
   $(id).oninput=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(refresh)}
  }
  function defaults(){
+  selectFamily()
   for(const [id] of ranges)$(id).value=id==='height'?families[family][0]:1
   $('season').value='Summer'
   refresh()
@@ -126,7 +149,7 @@ function start(){
   box=new T.Box3().setFromObject(tree)
   const width=box.max.x-box.min.x
   $('title').textContent=family+' · '+seed
-  $('stats').textContent=metres(s.height).toFixed(1)+' m tall　×　'+metres(width).toFixed(1)+' m wide　·　'+tree.children.reduce((n,m)=>n+m.geometry.index.count/3,0).toLocaleString()+' triangles'
+  $('stats').textContent=metres(s.height).toFixed(s.height<1?2:1)+' m tall　×　'+metres(width).toFixed(1)+' m wide　·　'+tree.children.reduce((n,m)=>n+m.geometry.index.count/3,0).toLocaleString()+' triangles'
   if(house)house.position.x=box.max.x+house.userData.offset
   const d=house?.visible?Math.max(36,box.max.x+28):Math.max(s.height,width)*1.15
   Object.assign(sun.shadow.camera,{left:-d,right:d,top:d,bottom:-d})
@@ -172,13 +195,14 @@ function start(){
  }
  $('json').onclick=()=>download(new Blob([JSON.stringify(plan())],{type:'application/json'}),'json')
  function list(){
-  $('saved').replaceChildren(new Option('Choose tree…',''),...library().map(({asset:a},i)=>new Option(a.assetId+' · '+metres(a.record.height).toFixed(1)+' m',i)))
+  $('saved').replaceChildren(new Option('Choose plant…',''),...library().map(({asset:a},i)=>new Option(a.assetId+' · '+metres(a.record.height).toFixed(1)+' m',i)))
  }
  $('saved').onchange=()=>{
   if($('saved').value==='')return
   const s=library()[+$('saved').value]?.asset.record
   if(!s)return
   family=s.family
+  selectFamily()
   for(const id of Object.keys(s))if($(id))$(id).value=s[id]
   refresh()
  }
@@ -187,13 +211,21 @@ function start(){
    const asset=plan()
    const items=library().filter(i=>i.asset.assetId!==asset.assetId)
    items.unshift({asset})
-   localStorage.setItem(key,JSON.stringify(items))
+   if(project)project.save('grove',{items})
+   else localStorage.setItem(key,JSON.stringify(items))
    list()
    $('status').textContent='Saved. In Map Maker, open Assets → Trees.'
   }catch{$('status').textContent='Storage unavailable. Import Tree JSON in Map Maker.'}
  }
  list()
  defaults()
+ sourceCopy('tree',asset=>{
+   if(!valid(asset))throw Error('Invalid tree copy')
+   family=asset.record.family
+   selectFamily()
+   for(const id of ['seed','season',...ranges.map(([key])=>key)])$(id).value=asset.record[id]
+   refresh()
+ },()=>{refresh();return plan()})
  new ResizeObserver(()=>{
   renderer.setSize($('view').clientWidth,$('view').clientHeight,false)
   fit()

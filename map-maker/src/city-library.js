@@ -10,6 +10,7 @@ import {build} from '../../gable/src/model.js'
 import {silhouette} from '../../gable/src/map.js'
 import {generate,families} from '../../grove/src/tree.js'
 import {assetOf} from '../../grove/src/asset.js'
+import {plantGroup} from '../../grove/src/families.js'
 import {starter} from '../../asset-maker/src/assets.js'
 import {houseGroups} from './categories.js'
 
@@ -28,25 +29,24 @@ function townhouse(record){
 
 // Private batches keep generation independent of saved catalogues. Only plan
 // snapshots enter the map. No thumbnail, renderer or localStorage is needed.
-export async function cityLibrary(seed,extras=[],progress=()=>{}){
+export async function cityLibrary(seed,extras=[],progress=()=>{},adaptive=false){
  const assets=starter().items.map(i=>i.asset)
  for(const type of houseTypes.values()){
   await progress(type.name)
   const db=empty(),items=[],seenSizes=new Set()
-  const count=type.slug==='suburban'?3:type.slug==='apartments'?2:1
+  const count=type.slug==='suburban'?3:type.slug==='apartments'||adaptive&&type.slug==='construction-sites'?2:1
   const fuel=type.slug==='petrol-pumps'
   for(let i=0;i<(fuel?25:count);i++){
-   if(fuel&&seenSizes.size===3)break
+   if(fuel&&seenSizes.size===(adaptive?6:3))break
    batch(db,type,(seed+Math.imul(i+type.number,0x9e3779b9))>>>0)
    const records=state(db,type).houses.slice()
    if(type.slug==='suburban')records.push(...records.slice(0,4).map(townhouse))
    for(const record of records){
     const station=record.plan.station
     if(station){
-     // These lots have one street entrance. A through station would
-     // discharge into someone's back garden.
-     if(station.flow.through||seenSizes.has(station.pumps.length))continue
-     seenSizes.add(station.pumps.length)
+     const variant=station.pumps.length+(station.flow.through?'-through':'-return')
+     if(!adaptive&&station.flow.through||seenSizes.has(variant))continue
+     seenSizes.add(variant)
     }
     const model=build(record.plan,record.seed)
     items.push({record,planView:silhouette(record,model)})
@@ -59,10 +59,18 @@ export async function cityLibrary(seed,extras=[],progress=()=>{}){
  }
  await progress('Trees')
  for(const [i,[family,[height]]] of Object.entries(families).entries()){
-  const tree=generate({family,height:Math.min(10,height),spread:.92,density:.29,size:1.3,
+   const compact=plantGroup(family)
+   if(compact&&!adaptive)continue
+   const tree=generate({family,height:Math.min(10,height),spread:compact?1:.92,density:compact ? .72 : .29,size:compact?1.1:1.3,
    season:'Summer',seed:(seed+Math.imul(i+1,0x85ebca6b))>>>0})
   assets.push(assetOf(tree))
   for(const m of tree.children){m.geometry.dispose();m.material.dispose()}
+ }
+ if(adaptive)for(const [i,family] of ['Poplar','Birch','Maple'].entries()){
+   const tree=generate({family,height:4+i*.4,spread:.76,density:.46,size:1.15,
+     season:'Summer',seed:(seed+Math.imul(i+31,0x85ebca6b))>>>0})
+   assets.push(assetOf(tree))
+   for(const m of tree.children){m.geometry.dispose();m.material.dispose()}
  }
  return assets.concat(extras)
 }

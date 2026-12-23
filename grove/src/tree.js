@@ -1,11 +1,27 @@
-import * as T from 'three'
+import * as T from '../../gable/node_modules/three/build/three.module.js'
 import {rng} from '../../gable/src/core.js'
 
-import {families,familyHabit} from './families.js'
+import {families,familyHabit,plantGroup} from './families.js'
 export {families} from './families.js'
 
 const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2
 const radial=a=>new V(Math.cos(a),0,Math.sin(a))
+// Longitudinal position and half-width along one side of a folded blade.
+// A low shoulder gives redbud its heart shape, boxwood widens towards the tip.
+const profiles={
+ Dogwood:[[.25,.78],[.49,1],[.76,.61]],
+ Redbud:[[.08,.73],[.32,1],[.64,.72]],
+ Cypress:[[.22,.92],[.62,.67]],
+ Boxwood:[[.31,.79],[.61,1],[.86,.73]],
+ Spirea:[[.37,.94],[.68,.83]],
+ Juniper:[[.18,.85],[.54,.95]]
+}
+// Fewer edge points inside the canopy, retaining the folded midrib.
+const innerProfiles={
+ Dogwood:[[.27,.94],[.61,.85]],
+ Redbud:[[.18,.95],[.56,.88]],
+ Boxwood:[[.32,.88],[.72,.94]]
+}
 // Reuse staging memory across synchronous builds. Finished meshes own compact copies.
 const storage=new Map()
 function grow(buffer){
@@ -52,8 +68,9 @@ export function generate(settings){
  const {family,seed,height,spread,density,size,season}=settings
  const [,radius,fork,length,width,dark,light]=families[family]
  const habit=familyHabit(family)
+ const group=plantGroup(family)
  const pine=habit==='Pine',willow=habit==='Willow',column=habit==='Poplar',birch=habit==='Birch'
- const autumn=season==='Autumn'&&!pine
+ const autumn=season==='Autumn'&&!pine&&!['Cypress','Boxwood','Juniper'].includes(family)
  const shade=new T.Color(autumn?(habit==='Maple'?0x901b19:0x9b4421):dark)
  const sun=new T.Color(autumn?(habit==='Maple'?0xff6325:0xffce39):light)
  const bark=new T.Color(birch?0xddd9c7:pine?0x674236:0x72503a)
@@ -106,24 +123,40 @@ export function generate(settings){
  }
  // A folded blade with a bright ridge and a curved, pointed end.
  const d=new V(),side=new V(),normal=new V(),color=new T.Color(),tip=new V(),mid=new V(),edge=new V()
- const outline=habit==='Maple'?[[.34,.94],[.5,.55],[.66,1],[.63,.32]]:
+ const outline=group?profiles[family]:habit==='Maple'?[[.34,.94],[.5,.55],[.66,1],[.63,.32]]:
    willow||pine?[[.42,1]]:[[.23,.84],[.54,1],[.77,.57]]
- function blade(base,a,pitch,L,tone){
+ function blade(base,a,pitch,L,tone,inner=false){
   d.set(Math.cos(a),0,Math.sin(a)).multiplyScalar(Math.cos(pitch)).addScaledVector(up,Math.sin(pitch))
   side.set(Math.cos(a+Math.PI/2),0,Math.sin(a+Math.PI/2)).applyAxisAngle(d,(f()-.5)*1.45)
   normal.crossVectors(side,d)
   color.copy(shade).lerp(sun,Math.min(1,Math.max(0,tone+f()*.44-.25)))
   tip.copy(base).addScaledVector(d,L).addScaledVector(up,-.15*L)
-  const first=foliage.vertex(base,color,.52)
-  mid.copy(base).lerp(tip,.44).addScaledVector(up,.14*L)
-  const ridge=foliage.vertex(mid,color,1.17)
-  const end=foliage.vertex(tip,color)
+  // Curve in the leaf's own plane on compact plants, including upright sprays.
+  // Mature trees keep their original folds and random sequence.
+  const curve=group?L*(.08+.1*f()):.14*L
+  const half=group?L*width*(.4+.17*f()):0
+  const skew=group?L*(f()-.5)*.17:0
+  const first=foliage.vertex(base,color,group?.45:.52)
+  mid.copy(base).lerp(tip,group?.46:.44).addScaledVector(group?normal:up,curve)
+  const ridge=foliage.vertex(mid,color,group?1.39:1.17)
+  const end=foliage.vertex(tip,color,group?1.05:1)
+  const profile=inner?innerProfiles[family]:outline
   for(const sign of [-1,1]){
    let prev=first
-   for(const [u,w] of outline){
-    edge.copy(base).lerp(tip,u).addScaledVector(side,sign*L*width*w*.5)
+   for(const [u,w] of profile){
+    edge.copy(base).lerp(tip,u)
+    let gain
+    if(group){
+     edge.addScaledVector(side,sign*half*w)
+      .addScaledVector(normal,curve*4*u*(1-u)-half*w*.31)
+      .addScaledVector(d,sign*skew*w)
+     gain=(.75+.42*u)*(sign===1?.82:.66)
+    }else{
+     edge.addScaledVector(side,sign*L*width*w*.5)
       .addScaledVector(up,.09*L).addScaledVector(normal,-.06*L)
-    const id=foliage.vertex(edge,color,sign===1?.84:.68)
+     gain=sign===1?.84:.68
+    }
+    const id=foliage.vertex(edge,color,gain)
     if(sign===1)foliage.face(prev,id,ridge)
     else foliage.face(prev,ridge,id)
     prev=id
@@ -146,6 +179,10 @@ export function generate(settings){
   }
  }
  const trunk=[],radii=[],thickness=(pine||column||birch?.014:.027)*(.87+.26*r())
+ if(group){
+  compactPlant({family,group,R,fork,L,width,density,size,phase,lean,r,f,limb,blade,foliage,shade,sun})
+ }else matureTree()
+ function matureTree(){
  const steps=16
  for(let i=0;i<=steps;i++){
   const t=i/steps
@@ -213,6 +250,7 @@ export function generate(settings){
    blade(base,a,1.18-.36*t+f()*.22,L*(.6+.48*t),.32+.26*f())
   }
  }else cluster(trunk[steps],column?.063:.09,1)
+ }
  wood.finish()
  foliage.finish()
  // Bake the final scale into both meshes. The root stays at ground level.
@@ -225,4 +263,106 @@ export function generate(settings){
  }
  tree.userData={...settings}
  return tree
+}
+
+function compactPlant({family,group,R,fork,L,width,density,size,phase,lean,r,f,limb,blade,foliage,shade,sun}){
+ if(group==='Grasses'){
+  // Tapered ribbons follow the arch, with an extra bend on the long sedge blades.
+  const arch=family==='Sedge',tall=family==='Switchgrass'
+  const count=Math.ceil(9+(arch?36:tall?45:52)*density)
+  const offsets=[new V(),radial(phase).multiplyScalar(.17*R),radial(phase+2.35).multiplyScalar(.21*R)]
+  const sections=arch?[0,.34,.5,.69]:[0,1/3,2/3]
+  for(let i=0;i<count;i++){
+   const a=phase+i*2.39996+r()*.35,out=radial(a),side=radial(a+tau/4)
+   const t=Math.sqrt(r()),reach=R*(.12+.88*t)
+   const h=(.82+.24*r())*(1-t*t*(arch?.8:tall?.27:.46))*(density?1:.14)
+   const base=out.clone().multiplyScalar(reach*(density?.21:.17))
+   const root=offsets[i%3]
+   base.add(root)
+   const tip=out.clone().multiplyScalar(reach*(density?1:.29)).add(root).setY(h).addScaledVector(lean,h)
+   const w=width*size*(.29+.26*f())
+   const tint=shade.clone().lerp(sun,.12+.72*f())
+   const roll=(f()-.5)*1.7
+   const bow=density?(arch?.355:tall?.09:.14)*t:0
+   let left,right
+   for(const u of sections){
+    const center=base.clone().lerp(tip,u).addScaledVector(up,4*bow*u*(1-u))
+     .addScaledVector(out,-reach*u*(1-u)*(density?.43:0))
+    const axis=side.clone().applyAxisAngle(up,roll*(u-.32))
+    const radius=w*(1-.82*u*u)
+    const l=foliage.vertex(center.clone().addScaledVector(axis,-radius),tint,.21+.67*u)
+    const rightEdge=foliage.vertex(center.addScaledVector(axis,radius),tint,.32+1.06*u)
+    if(left!==undefined)foliage.face(left,right,l,l,right,rightEdge)
+    left=l
+    right=rightEdge
+   }
+   const end=foliage.vertex(tip,tint,1.25)
+   foliage.face(left,right,end)
+   if(tall&&density&&i%7===0){
+    // Slender alternating awns rise along the panicle.
+    const straw=new T.Color(0xdab77a)
+    let start=end
+    for(let j=0;j<6;j++){
+     const node=tip.clone().addScaledVector(up,.027*j).addScaledVector(out,.004*j)
+     const next=foliage.vertex(node.clone().addScaledVector(up,.027).addScaledVector(out,.004),straw,1.06)
+     const awn=node.addScaledVector(radial(a+j*2.4),.047-.005*j).addScaledVector(up,.067)
+     const peak=foliage.vertex(awn,straw,1.28)
+     foliage.face(start,peak,next)
+     start=next
+    }
+   }
+  }
+  return
+ }
+ const shrub=group==='Shrubs',spire=family==='Cypress',tier=family==='Dogwood'
+ const trailing=family==='Juniper',arching=family==='Spirea'
+ const n=spire?16:shrub?10:8
+ const shoots=spire?3:shrub?5:6
+ const count=Math.ceil((shrub?7:spire?13:11)*density)
+ const innerCount=innerProfiles[family]?Math.floor(count*(shrub?.72:.64)):0
+ const conifer=spire||trailing
+ const stem=t=>lean.clone().multiplyScalar(t).setY(t)
+ const thick=shrub?.045:spire?.019:.028
+ const flare=[0,2,4].map(angle=>({angle:angle+phase,size:.83,variance:.21,rise:.78,turn:.23}))
+ const top=shrub?fork:.93
+ limb([stem(0),stem(.034),stem(top)],[thick,thick*.88,shrub?.027:.004],8,flare)
+ for(let i=0;i<n;i++){
+  const t=(i+r()*.57)/n,a=phase+i*2.4+r()*.4,out=radial(a),side=radial(a+tau/4)
+  const origin=stem(shrub?fork:fork+(.86-fork)*t)
+  const reach=R*(.78+.28*r())*(spire?1-.66*t:Math.sqrt(1-t*t))
+  const y=shrub?(arching?.38+.51*t:.17+.73*Math.sqrt(t)):Math.min(.94,origin.y+(tier?.11:spire?.17:.32))
+  const end=origin.clone().addScaledVector(out,reach).setY(y+.12*(r()-.5))
+  const bend=origin.clone().lerp(end,arching?.43:.53).addScaledVector(side,reach*(r()-.5)*.34)
+  bend.y+=arching?.31:trailing?-.105:shrub?-.06:tier?-.045:.04
+  const b=(shrub?.019:spire?.007:.016)*(1-.55*t)
+  limb([origin,bend,end],[b,b*.62,.002],5)
+  for(let j=0;j<shoots;j++){
+   const u=(j+1)/shoots
+   const base=u<.5?origin.clone().lerp(bend,2*u):bend.clone().lerp(end,2*u-1)
+   const tip=base.clone().addScaledVector(side,(j%2?1:-1)*R*(.14+.22*r())*(1-.6*t))
+    .addScaledVector(out,reach*.18).addScaledVector(up,(tier?.035:spire?.16:.11)*(.6+.75*r()))
+   if(j===shoots-1){
+    tip.copy(end)
+    base.lerpVectors(bend,end,.45)
+   }else limb([base,tip],[b*.49,.001],3)
+   // Alternate along both flanks of each shoot, with shorter leaves near the tip.
+   const direction=Math.atan2(tip.z-base.z,tip.x-base.x)
+   const rotation=f()*tau
+   for(let k=0;k<count;k++){
+    const v=(k+.55+.45*f())/count,pos=base.clone().lerp(tip,v)
+    const angle=conifer?rotation+k*2.4:direction+(k%2?1:-1)*(1.84-1.25*v)+1.3*(f()-.5)
+    const pitch=spire?.78+.75*f():trailing?.04+.96*f():(f()-.4)*(tier?1.66:1.9)
+    blade(pos,angle,pitch,L*(.88+.49*f())*(1-.13*v),.01+.44*v+.31*pos.y,k<innerCount)
+   }
+  }
+ }
+ // Wrap the exposed end of the leader in a loose terminal spray.
+ if(!shrub){
+  const count=Math.ceil((spire?18:28)*density)
+  for(let i=0;i<count;i++){
+   const v=(i+1)/count
+   blade(stem(top-.15*(1-v)),phase+i*2.4,spire?1.06+.48*f():v-.5+f()*.48,
+    L*(.8+.33*f()),.32+.39*v)
+  }
+ }
 }

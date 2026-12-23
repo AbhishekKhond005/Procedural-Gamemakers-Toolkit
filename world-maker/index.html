@@ -7,13 +7,30 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="scene" aria-label="3D world"></main>
+<details id="quality">
+ <summary>Preview quality</summary>
+ <label>Full scene (LOD off) <input type="checkbox" id="fullScene" aria-describedby="fullHint"></label>
+ <small id="fullHint" hidden>All objects at full detail. Large maps may load and render slowly.</small>
+ <label>Mode <select id="qualityMode"><option>Auto</option><option>Safe</option><option>Full</option></select></label>
+ <label>Budget MiB <input type="number" min="1" max="32768" id="budget" value="3072"></label>
+ <label>Draw distance m <input type="number" min="51" max="5000" id="distance" value="150"></label>
+ <label>Detail bias <input type="number" min=".25" max="5" step=".25" id="bias" value="1"></label>
+ <label>Shadow range m <input type="number" min="1" max="5000" id="shadows" value="50"></label>
+ <label>Field cap px <input type="number" min="128" max="2048" id="cap" value="2048"></label>
+ <label>Pixel ratio <input type="number" step=".25" min=".5" max="2" id="ratio" value="2"></label>
+ <button id="applyQuality">Apply</button><button id="safePreview">Safe preview</button>
+ <output id="cost"></output>
+</details>
+<main id="scene"  aria-label="3D world"></main>
 <header class="panel">
  <h1><svg viewBox="0 0 32 32" class="brand"><path fill="#36a68e" d="m1 21 15-8 15 8-15 9z"/><path fill="#182b32" d="m1 17 15-8 15 8-15 9z"/><path fill="#63e9ba" d="m1 15 15-8 15 8-15 9z"/><path fill="#182b32" d="m1 11 15-8 15 8-15 9z"/><path fill="#bcfbe0" d="m1 9 15-8 15 8-15 9z"/></svg>World Maker</h1>
  <label><select id="maps" aria-label="Map from map-maker/maps"></select>
  <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label>
  <button id="open" title="Open map files" aria-label="Open map files"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg><span>Open map</span></button>
  <input id="files" type="file" accept=".json,application/json" multiple hidden>
+ <span id="revision" role="status" hidden></span>
+ <button id="retry" hidden>Retry</button>
+ <button id="editScene" hidden aria-pressed="false">Edit</button>
 </header>
 <nav class="panel">
  <button id="viewMode" hidden title="Switch camera (V)" aria-keyshortcuts="V">Third person (V)</button>
@@ -40,5 +57,5 @@
 <div id="message" class="panel" role="status">Building world…</div>
 <div id="aim" hidden></div><div id="action" class="panel" hidden></div>
 <script src="maps.js"></script>
-<script src="world.js?v=b6e382875f41"></script>
+<script src="world.js?v=c6c52ee6f6b7"></script>
 </body></html>

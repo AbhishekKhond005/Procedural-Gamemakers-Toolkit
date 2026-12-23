@@ -1,4 +1,5 @@
 const icons={
+ scene:'M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10',
  city:'M2 21V8h6v13M8 21V3h8v18M16 21V11h6v10M1 21h22M11 7h2M11 11h2M11 15h2M5 12v1M19 15v1',
  pointer:'M5 3l15 9-7 1-3 7z',
  land:'M3 16l5-10 7 2 5 10-9 2z M6 6h4v3H6z M14 6h3v3h-3z',
@@ -37,6 +38,7 @@ export function init(){
  <div id="actions" class="island">
  ${button('undo','undo','','Undo (Ctrl+Z)')}${button('redo','redo','','Redo (Ctrl+Y)')}
  <i></i>${button('load','load','','Open map (Ctrl+O)')}${button('save','save','Save','Save map (Ctrl+S)')}
+ ${button('scene','scene','Scene','Open live Scene in World Maker. Shift-click for Safe preview')}
  <input type="file" id="file" accept=".json" hidden></div>
  <aside class="island" id="pane" hidden>
  <section id="landOptions"><h2>Landmass</h2>
@@ -71,11 +73,27 @@ export function init(){
  <dialog id="district">
  <form id="cityForm">
  <div class="row"><h2>Generate a district</h2>${button('closeCity','close','','Close')}</div>
+ <label>Street plan<select id="cityPlan">
+ <option value="adaptive">Adaptive blocks</option><option value="classic">Classic grid</option>
+ </select></label>
+ <label id="cityDimensions">Block grid<span>
+ <select id="cityColumns" aria-label="Columns">${[1,2,3,4,5,6].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select>
+ ×
+ <select id="cityRows" aria-label="Rows">${[1,2,3,4,5,6].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select>
+ </span></label>
  <label>District size<select id="citySize">
  <option value="3">9 blocks</option><option value="4" selected>16 blocks</option><option value="5">25 blocks</option>
  </select></label>
+ <label>Neighborhood<select id="cityTheme">
+ <option value="mixed">Mixed · varies by seed</option><option value="commercial">Commercial street</option>
+ <option value="works">Redevelopment</option><option value="residential">Residential</option>
+ </select></label>
  <label>Neighborhood<select id="cityDensity">
  <option value="-0.18">Mostly suburban</option><option value="0" selected>Mixed</option><option value="0.2">Urban center</option>
+ </select></label>
+ <label>Metro<select id="cityTransit">
+ <option value="auto">Automatic · rare on small maps</option>
+ <option value="cross">Cross-city line</option><option value="off">No metro</option>
  </select></label>
  <label>Metro<select id="cityRail">
  <option value="ground">Street level (loop on 16+ blocks)</option>

@@ -1,3 +1,4 @@
+import {Cells} from '../../../shared/cells.js'
 import clip from 'polygon-clipping'
 import {worldShape,assetKey} from '../categories.js'
 import {railSnaps,mounted} from '../metro.js'
@@ -17,15 +18,55 @@ export function bounds(shape){
 function overlaps(a,b){
  return a.x<b.right&&a.right>b.x&&a.z<b.end&&a.end>b.z
 }
+const plotBounds=new WeakMap()
+function plotBox(poly){
+ if(!plotBounds.has(poly))plotBounds.set(poly,bounds([poly]))
+ return plotBounds.get(poly)
+}
+// A joined pair of bends shares an entire end edge. Trig roundoff at
+// 45 degrees can turn it into a microscopic polygon. Test both sets of
+// vertices against the socket plane before clipping a genuine crossing.
+function separatedAtSocket(a,b){
+ const rail=a.asset.silhouette.rail
+ if(!rail?.connectors||!b.asset.silhouette.rail?.connectors)return false
+ return rail.connectors.some(c=>{
+   const origin=add(a.o.position,rotate(c.point,a.o.rotation))
+   const axis=rotate([1,0],a.o.rotation+c.yaw)
+   const beyond=(shape,sign)=>shape.every(([ring])=>ring.every(v=>sign*dot(sub(v,origin),axis)>=-1e-8))
+   return beyond(a.shape,-1)&&beyond(b.shape,1)
+ })
+}
 export function placed(doc,o){
  const asset=doc.assets[o.assetKey],shape=worldShape(asset,o,doc.wholePlots)
  return {o,asset,shape,box:bounds(shape)}
 }
+// Only memoize immutable editor snapshots. Generators append to their own arrays.
+const indices=new WeakMap()
+export function indexPlacements(items){
+ const index=new Cells()
+ for(const item of items){
+   const {o,asset,box}=item
+   const b={...box}
+   for(const layer of ['plot','canopy']){
+     const shape=asset.silhouette.layers[layer]
+     if(!shape?.length)continue
+     const extra=bounds(transform(shape,o))
+     b.x=Math.min(b.x,extra.x);b.z=Math.min(b.z,extra.z)
+     b.right=Math.max(b.right,extra.right);b.end=Math.max(b.end,extra.end)
+   }
+   index.add(item,b)
+ }
+ indices.set(items,index)
+ return items
+}
+export function nearby(items,box){
+ return indices.get(items)?.query(box)??items
+}
 export function problem(item,plots,others,medians=[],terrain){
  try{
    const {shape,box,o}=item
-   if(o.category==='unit')return ''
-   const fits=poly=>surface(clip.difference(shape,[poly]))<1e-6
+   if(o.category==='unit'&&!item.asset.record.buildingLot)return ''
+   const fits=poly=>overlaps(box,plotBox(poly))&&surface(clip.difference(shape,[poly]))<1e-6
    const lamp=o.category==='prop'&&['street-l','street-t','lantern-garden','lantern-heritage'].includes(o.assetId)
    const supports=o.category==='prop'&&item.asset.silhouette.layers.supports
    const ground=o.category==='prop'&&['metro-ground','metro-bend'].includes(o.assetId)
@@ -46,9 +87,9 @@ export function problem(item,plots,others,medians=[],terrain){
    }else if(!plots.some(fits)&&!(lamp&&medians.some(fits))&&
      !(item.asset.silhouette.rail?.train&&others.some(host=>mounted(item,host))))
      return lamp?'Keep the pole base completely on land or a raised divider':'Stay inside one plot, clear of roads'
-   for(const other of others){
+   for(const other of nearby(others,box)){
      if(other.o.instanceId===o.instanceId||!overlaps(box,other.box))continue
-     if(mounted(item,other)||mounted(other,item))continue
+     if(mounted(item,other)||mounted(other,item)||separatedAtSocket(item,other))continue
      if(surface(clip.intersection(shape,other.shape))>1e-6)return 'Placements cannot overlap'
    }
    return ''

@@ -4,13 +4,14 @@ import {transform,sub} from '../../map-maker/src/math.js'
 import {unitMetadata} from '../../shared/units.js'
 import {validateUnit} from '../../map-maker/src/files.js'
 
-export function compose(source,id,name){
+export function compose(source,id,name,buildingLot=false){
  if(!source.land.length)throw Error('Draw land before saving a unit.')
  const shapes=source.land.map(l=>[l.points])
  let height=0
  for(const o of source.objects){
   const s=source.assets[o.assetKey].silhouette
-  shapes.push(transform(s.layers.plot,o))
+  // A crown can reach over a fence without enlarging or recentering the lot.
+  if(!buildingLot||o.category!=='tree')shapes.push(transform(s.layers.plot,o))
   height=Math.max(height,(o.elevation??0)+(s.height??source.assets[o.assetKey].record.height??0))
  }
  const outline=clip.union(...shapes)
@@ -27,6 +28,7 @@ export function compose(source,id,name){
 
 const prefix='workbench.unit.1.'
 export function library(){
+ if(globalThis.cityProject)return globalThis.cityProject.get('units').map(validateUnit).sort((a,b)=>a.record.name.localeCompare(b.record.name))
  const items=[]
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i)
@@ -36,6 +38,7 @@ export function library(){
  return items.sort((a,b)=>a.record.name.localeCompare(b.record.name))
 }
 export function storeUnit(unit){
+ if(globalThis.cityProject)return globalThis.cityProject.save('units',unit)
  localStorage.setItem(prefix+unit.assetId,JSON.stringify(unit))
 }
 export function publish(){

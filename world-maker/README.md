@@ -1,10 +1,16 @@
 # World Maker
 
+For a live preview, choose **Scene** in [Map Maker](../map-maker/README.md#preview-an-edit-in-3d). Map Maker controls the map in that window. **Play** uses the current revision until you press **Esc**, when the latest queued edit replaces it. If a build fails, retry or fix the edit in Map Maker. Reload Scene to reconnect. Open World Maker separately for the file picker, dropped files and cached maps.
+
 Scale uses 0.9 scene units per metre. Existing scenery retains its shape and position while the character is scaled to 1.80 physical metres. Matching dimension labels and exports in Gable, Grove and Map Maker use this same conversion.
 
 Double-click **Launch World Maker.cmd** in Windows to refresh the list from `../map-maker/maps/*.json` and open the 3D viewer. Keep the folders `world-maker` and `map-maker` side by side. The viewer uses WebGL 2 and works offline. It never changes a source map.
 
 **Open map** accepts one or more Map Maker v1 JSON files. You can also drop files onto the viewer. For a new or edited map, open the file or run the launcher again. Opening **index.html** directly uses the last list and map snapshots written to **maps.js**. The launcher copies every JSON file in the maps folder into this local cache, so only put maps there. The included snapshot is prototype1.
+
+## Edit a live map
+
+Open **Scene** from Map Maker, then choose **Edit**. Click a model or search the placement list. Shift-click to build a selection, then drag the coloured handles or enter a pose in metres and degrees. Press **Esc** to cancel a drag. Plan and Scene use one undo history. Close the Edit panel for door interaction. See [editing and recovery in Map Maker](../map-maker/README.md#edit-placements-in-scene) for locks, camera bookmarks, source copies and project saves.
 
 ## Explore
 
@@ -38,3 +44,15 @@ Maps made with whole-plot clearance off allow overlapping yards. The viewer does
 ## Development
 
 The standalone bundle includes the character from `third_person_controller/character.glb`. Keep that file and the neighboring Grove, Gable and Map Maker sources available when rebuilding. Install the Gable and Map Maker npm dependencies first. Run `npm.cmd run build` here to update world.js. Run `npm.cmd test` to check wall ownership, terrain area, map switching, cameras and doors. Tests use Chrome on Windows by default and support CHROME_PATH.
+
+## Large-map preview
+
+Under **Preview quality**, turn on **Full scene (LOD off)** to reload the map immediately with every placement at full detail. Large maps can take longer to load and render. The memory budget still applies. Turn it off to return to **Auto**, which uses distance-based detail above 250 expanded placements.
+
+**Safe preview** uses footprint masses and simplified crowns for inspection and editing. Safe omits functioning doors, walk mode and detailed lamp effects. Use Full to judge ground contact, lighting or interaction. Press **Apply** after changing the mode dropdown or numeric settings. Settings belong to this viewer and never enter JSON.
+
+The budget is a planning allowance in MiB for the accepted scene plus the candidate. It excludes fixed renderer costs. It cannot guarantee a memory ceiling. Auto can fall back to Safe. A rejected load leaves the last scene available. Lower field resolution or choose Safe to retry. Close Scene to stay in Plan. After an interrupted load or a restored WebGL context, choose Safe preview explicitly.
+
+Auto starts with 15, 50 and 150 metre bands and 10% hysteresis. Apparent size, selection and detail bias affect transitions. The overhead view retains distant masses. Draw distance and shadow range use metres. Field cap limits lamp and contact texture dimensions in pixels. Pixel ratio caps the device ratio. F3 shows current reductions, cell and batch counts, recent frame timings, pending work and estimated GPU bytes. **Download JSON** captures the current report. Browser heap appears only when supplied by the browser. Geometry for picking and walking stays in CPU memory after cold GPU uploads are released.
+
+For comparison use Full with `?noBatch&noCells&noWorker&noDiff`. Remove the query to restore defaults. See [the measurements](../update-plans/05-results.md) for the route and limitations.

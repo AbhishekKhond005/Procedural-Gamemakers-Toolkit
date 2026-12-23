@@ -4,7 +4,7 @@
 
 Read the [implementation rules](README.md#instructions-for-every-implementation-agent) before editing.
 
-**Prerequisites** — Current repository. Start a copy of the neighbourhood fixture from [24](24-neighbourhood.md).
+**Prerequisites** — Current repository. Use a working copy of [District 21](../map-maker/examples/District-21-dense.json).
 
 ## Inspect first
 

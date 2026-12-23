@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto'
 import {existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs'
 import {resolve, basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {toolkitVersion,generators,catalogues} from './core/versions.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const tools = {
@@ -13,14 +14,42 @@ const tools = {
   'world-maker': ['src/app.js', 'world.js', ['grove', 'asset-maker']]
 }
 const stamp = resolve(root, 'shared/.extensions-built')
+const manifestFile = resolve(root, 'shared/build-manifest.json')
 
-function moduleFiles(tool) {
+export function moduleFiles(tool) {
   const folder = resolve(root, tool, 'extensions')
   if (!existsSync(folder)) return []
   return readdirSync(folder, {withFileTypes: true})
     .filter(entry => entry.isFile() && /\.(?:mjs|js)$/.test(entry.name))
     .map(entry => './' + tool + '/extensions/' + entry.name)
     .sort()
+}
+
+function sortedRecord(record) {
+  return Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)))
+}
+
+// Pinned versions and content hashes written to shared/build-manifest.json.
+export function buildManifest() {
+  const extensions = []
+  for (const tool of Object.keys(tools).sort()) {
+    for (const file of moduleFiles(tool)) {
+      const bytes = readFileSync(resolve(root, file))
+      extensions.push({tool, file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length})
+    }
+  }
+  const pinnedGenerators = sortedRecord(Object.fromEntries(Object.entries(generators).map(([id, spec]) => [id, {
+    id: spec.id, category: spec.category, version: spec.version, supported: [...spec.supported]
+  }])))
+  const pinnedCatalogues = sortedRecord(Object.fromEntries(Object.entries(catalogues).map(([name, spec]) => [name, {
+    version: spec.version, key: spec.key, generator: spec.generator
+  }])))
+  return {schema: 1, toolkitVersion, generators: pinnedGenerators, catalogues: pinnedCatalogues, extensions}
+}
+
+function writeManifest() {
+  const text = JSON.stringify(buildManifest(), null, 2) + '\n'
+  if (!existsSync(manifestFile) || readFileSync(manifestFile, 'utf8') !== text) writeFileSync(manifestFile, text)
 }
 
 export async function buildTools(targets = Object.keys(tools), {launch = false} = {}) {
@@ -62,6 +91,7 @@ export async function buildTools(targets = Object.keys(tools), {launch = false} 
   if (Object.values(modules).some(files => files.length)) writeFileSync(stamp, '')
   else if (existsSync(stamp) && targets.length === Object.keys(tools).length)
     unlinkSync(stamp)
+  writeManifest()
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

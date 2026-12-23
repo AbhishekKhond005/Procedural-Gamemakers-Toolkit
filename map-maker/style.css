@@ -47,9 +47,11 @@ dl{display:grid;grid-template-columns:100px 1fr;gap:12px}dt{font-weight:600}dd{m
 #cityForm label:not(.check){display:flex;align-items:center;justify-content:space-between;gap:8px}
 #cityForm select,#cityForm label span{width:64%;margin:0}
 #cityForm label span{display:flex;align-items:center;gap:6px}
+#cityDimensions select{flex:1;width:auto;min-width:0}
 #citySeed{width:100%;min-width:0;border:1px solid #b8ccdf;border-radius:7px;padding:8px}
 #rollCity{background:#e7f1fb}
 #cityForm p,#cityForm h2{margin:0}
 #cityForm .check{margin:0}
-@media(max-width:1120px){#tools button{padding:9px}#actions button span{display:none}}
+@media(max-width:1220px){#tools button{padding:9px}#actions button span{display:none}}
+@media(max-width:740px){.brand{display:none}#tools{left:8px;transform:none}}
 @media(max-width:520px){#tools button,#actions button{padding:5px}#tools,#actions{gap:1px}}

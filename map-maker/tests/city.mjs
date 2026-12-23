@@ -23,6 +23,7 @@ try{
  let previous
  for(const [size,transit,seed] of [[3,'none',0],[4,'ground',21],[4,'bridge',29],[5,'high',77]]){
   await page.click('#city')
+  await page.selectOption('#cityPlan','classic')
   await page.selectOption('#citySize',String(size))
   await page.selectOption('#cityRail',transit)
   await page.fill('#citySeed',String(seed))

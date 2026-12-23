@@ -1,4 +1,4 @@
-import {families} from './families.js'
+import {families,heightRange} from './families.js'
 import {metres,squareMetres,sceneUnits,dimensions,unitMetadata,unitsPerMetre} from '../../shared/units.js'
 export const key='grove.trees.1'
 // Match the trunk clearance used by World Maker walking. Canopy outlines remain
@@ -13,7 +13,7 @@ export function valid(a){
  const s=a?.record,l=a?.silhouette?.layers
  return a?.category==='tree'&&a.generatorVersion===1&&s&&a.seed===s.seed&&Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=4294967295&&
  Object.hasOwn(families,s.family)&&['Summer','Autumn'].includes(s.season)&&
- [['height',2,24],['spread',.6,1.5],['density',0,1.5],['size',.6,1.6]].every(([k,min,max])=>Number.isFinite(s[k])&&s[k]>=min&&s[k]<=max)&&
+ [['height',...heightRange(s.family)],['spread',.6,1.5],['density',0,1.5],['size',.6,1.6]].every(([k,min,max])=>Number.isFinite(s[k])&&s[k]>=min&&s[k]<=max)&&
  a.assetId===s.family+'-'+s.seed&&['width','depth'].every(k=>Number.isFinite(a.silhouette[k])&&a.silhouette[k]>0)&&
  ['plot','footprint'].every(k=>l?.[k]?.length===1&&l[k][0]?.length===1&&l[k][0][0]?.length===49&&Array.isArray(l[k][0][0])&&l[k][0][0].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))
 }

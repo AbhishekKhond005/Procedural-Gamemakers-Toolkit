@@ -3,6 +3,7 @@ import {paint,transform,add,rotate} from './math.js'
 import {drawRail} from './metro.js'
 import {trunkFootprint} from '../../grove/src/asset.js'
 import {valid as validProp,catalogueGroups,starter,types} from '../../asset-maker/src/assets.js'
+import {assetKeyOf} from '../../shared/core/contracts.js'
 
 export const categories=new Map()
 export function registerCategory(def){
@@ -58,7 +59,15 @@ export const worldShape=(asset,o,lots)=>transform(category(asset).shape(asset,lo
 registerCategory({
  id:'tree',name:'Trees',
  shape:trunkFootprint,
- draw(ctx,a,project,{invalid,selected}={}){
+ draw(ctx,a,project,{invalid,selected,scale}={}){
+   if(scale<6&&!invalid&&!selected){
+    const [x,y]=project([0,0])
+    ctx.beginPath()
+    ctx.arc(x,y,Math.max(.8,scale*(a.silhouette.width+a.silhouette.depth)*.21),0,Math.PI*2)
+    ctx.fillStyle=a.record.height<2?'#91bf66':'#427e53ca'
+    ctx.fill()
+    return
+   }
    const ring=a.silhouette.layers.plot[0][0]
    const fall=a.record.season==='Autumn'&&a.record.family!=='Pine'
    const outline=invalid?'#ff6868':selected?'#fff':'#d4ffbd'
@@ -120,17 +129,19 @@ function drawProp(ctx,{record:r,silhouette:{layers,width,depth}},project,outline
 }
 export function assetKey(a){
  // Pin each distinct version of a design, including palette edits.
- let hash=2166136261
- for(const c of JSON.stringify([a.generatorVersion,a.record,a.silhouette]))hash=Math.imul(hash^c.charCodeAt(0),16777619)
- return a.category+':'+a.assetId+'@'+(hash>>>0).toString(16)
+ return assetKeyOf(a)
 }
 registerCategory({
  id:'prop',name:'Asset Maker',
  shape:a=>a.silhouette.layers.footprint,
- draw(ctx,a,project,{invalid=false,selected=false}={}){
+ draw(ctx,a,project,{invalid=false,selected=false,scale}={}){
   const {width,depth,layers}=a.silhouette
   const outline=selected?'#ffffff':'#d39b36'
   if(a.silhouette.rail)return drawRail(ctx,a,project,outline,invalid)
+  if(scale<6&&!invalid&&!selected){
+   paint(ctx,layers.footprint,project,a.record.finish||'#b77f35')
+   return
+  }
   const variable=types.get(a.record.type)?.fields
   if(variable&&!invalid)drawProp(ctx,a,project,outline)
   else if(a.assetId.startsWith('hydrant-')&&!invalid){
@@ -191,7 +202,7 @@ export function houseGroups(message){
 const unitPlans=new WeakMap()
 registerCategory({
  id:'unit',name:'Workbench',shape:a=>a.silhouette.layers.plot,
- draw(ctx,a,project,{card,selected,invalid}={}){
+ draw(ctx,a,project,{card,selected,invalid,scale}={}){
   const {doc}=a.record
   if(card){
    if(!unitPlans.has(a))unitPlans.set(a,derive(doc))
@@ -200,7 +211,7 @@ registerCategory({
   }
   for(const o of doc.objects){
    const part=doc.assets[o.assetKey]
-   category(part).draw(ctx,part,p=>project(add(o.position,rotate(p,o.rotation))),{invalid})
+   category(part).draw(ctx,part,p=>project(add(o.position,rotate(p,o.rotation))),{invalid,scale})
   }
   paint(ctx,a.silhouette.layers.plot,project,null,invalid?'#ff656a':selected?'#60ffe2':'#b4e2dc',1)
  }

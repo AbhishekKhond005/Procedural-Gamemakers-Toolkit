@@ -93,11 +93,18 @@ function remaining(length,cuts){
  return result
 }
 
-export function resolve(doc,roads=[]){
-  const sites=doc.objects.filter(o=>o.category==='house'||!o.category).map(o=>property(doc,o)).sort((a,b)=>
+export function wallSites(doc){
+  return doc.objects.filter(o=>o.category==='house'||!o.category).map(o=>property(doc,o)).sort((a,b)=>
    b.area-a.area||b.quality-a.quality||a.o.instanceId.localeCompare(b.o.instanceId))
+}
+function* candidates(sites,pairs){
+ if(pairs){
+   for(let k=0;k<pairs.length;k+=2)yield [sites[pairs[k]],sites[pairs[k+1]]]
+ }else for(let i=0;i<sites.length;i++)for(let j=i+1;j<sites.length;j++)yield [sites[i],sites[j]]
+}
+export function resolve(doc,roads=[],sites=wallSites(doc),pairs=null){
  const shared=new Set(),layouts=new Map()
- for(const [i,a] of sites.entries())for(const b of sites.slice(i+1)){
+ for(const [a,b] of candidates(sites,pairs)){
    if(dist(a.o.position,b.o.position)>a.radius+b.radius+.5)continue
    const joined=join(a,b,false)
    join(b,a,true)

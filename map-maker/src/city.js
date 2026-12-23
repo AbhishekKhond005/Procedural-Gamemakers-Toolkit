@@ -1,7 +1,7 @@
 ﻿import {blank} from './files.js'
-import {derive} from './tools/road.js'
+import {derive,footpathWidth} from './tools/road.js'
 import {instance,placed,problem} from './tools/place.js'
-import {add,dist,rotate,sub,mul,unit,normal,angle,wrap} from './math.js'
+import {add,dist,rotate,sub,mul,unit,normal,angle,wrap,nearest} from './math.js'
 import {rng} from '../../gable/src/core.js'
 import {sceneUnits} from '../../shared/units.js'
 
@@ -444,6 +444,8 @@ function layout({seed,size=4,transit='ground',density=0},assets,attempt){
  const storefronts=buildings.filter(t=>t.asset.record.plan.shop)
  const rails=items.filter(t=>t.asset.silhouette.rail)
  function plant(x,z,a,curb=false){
+  if(terrain.routes.some(road=>road.type!=='alley'&&road.line.some((q,i)=>i&&
+   dist([x,z],nearest([x,z],road.line[i-1],q))<road.width/2+footpathWidth+.4)))return
   const r=Math.max(a.silhouette.width,a.silhouette.depth)/2
   if(trees.some(t=>dist(t.o.position,[x,z])<r*.65+2.4))return
   const gap=r*(curb?.25:.42)
@@ -458,15 +460,15 @@ function layout({seed,size=4,transit='ground',density=0},assets,attempt){
   streetItem(a,x,z,range(-180,180))
  }
  for(const b of blocks){
-  const attempts=b.park?120:Math.round(45+45*(1-b.urban))
+  const attempts=b.park?220:Math.round(145+85*(1-b.urban))
   const dominant=asset('tree')
   // Repeat a species along a street, with occasional gaps at entrances.
   for(let u=b.left+range(4,10);u<b.right-3;u+=range(9,14))
-   plant(u,b.top-1.25,dominant,true)
+   plant(u,b.top+.8,dominant,true)
   if(b.sideRoad)for(let v=b.top+range(5,10);v<b.bottom-3;v+=range(10,15))
-   plant(b.left-1.25,v,dominant,true)
+   plant(b.left+.8,v,dominant,true)
   if(!b.rail&&!b.outer)for(let u=b.left+6;u<b.right-4;u+=range(11,17))
-   plant(u,b.bottom+1.25,dominant,true)
+   plant(u,b.bottom-.8,dominant,true)
   for(let j=0;j<attempts;j++){
    const x=range(b.left,b.right),z=range(b.top,b.outer?outer(x)-6:b.bottom)
    if(b.alley&&Math.abs(z-b.alley)<3.5)continue

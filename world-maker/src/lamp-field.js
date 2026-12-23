@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Accumulate static lamps once in world XZ. Only visit texels inside each
 // fixture's reach. The fourth channel stores the local light height.
-export function bakeLamps(sources,extentSources=sources){
+export function bakeLamps(sources,extentSources=sources,cap=2048){
  if(!sources.length)return
  let left=Infinity,near=Infinity,right=-Infinity,far=-Infinity
  for(const {x,z,distance:r} of extentSources){
@@ -10,7 +10,7 @@ export function bakeLamps(sources,extentSources=sources){
   right=Math.max(right,x+r);far=Math.max(far,z+r)
  }
  const w=right-left,d=far-near
- const width=Math.min(2048,Math.ceil(w*4)),height=Math.min(2048,Math.ceil(d*4))
+ const width=Math.min(cap,Math.ceil(w*4)),height=Math.min(cap,Math.ceil(d*4))
  const sx=width/w,sz=height/d
  const sum=new Float32Array(width*height*4)
  for(const {x,y,z,intensity,color,distance,street} of sources){
