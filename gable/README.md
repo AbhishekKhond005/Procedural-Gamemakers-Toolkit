@@ -1,5 +1,7 @@
 # Gable
 
+Open a suburban house, apartment building, jewelry shop, walk-in medical shop or roadside motel and adjust **Weathering** beside the color controls. Each house saves its own value. Older designs start at 55%. [Compare clean, default and heavy wear](examples/Suburban-weathering.jpg) or see the [texture guide](../textures/README.md) for the original wood recipes, downloaded sets and offline rebuild.
+
 [Style and drop-in module prompt](docs/STYLE_AND_MODULE_PROMPT.md) describes the visual style, extension API and launch workflow.
 
 Dimensions now use 0.9 scene units per metre. Existing houses retain their shape and placement. An old 10 m dimension now reads 11.1 m. Room areas use the corresponding squared conversion. See ../shared/README.md for JSON coordinates.
@@ -18,6 +20,14 @@ Storage belongs to the browser profile and page location. **Export JSON** regula
 
 Fill in Part A of [TEMPLATE_PROMPT.md](docs/TEMPLATE_PROMPT.md) and send both prompt sections to your LLM. [AUTHORING.md](docs/AUTHORING.md) shows where to save its output, when to rebuild and how to try the optional cake-shop example. New modules can supply color-coded schematic floor plans with room dimensions, interior connections, equipment and a floor selector. Existing catalogue entries keep their original plans.
 
+## Suburban interiors
+
+Open any new or saved suburban house and choose **Floor plan** to see room names, dimensions and door swings. The 3D house includes walls, working doors and stairs. **Cutaway** reveals the same rooms from above. Two-storey houses have a floor selector in both the plan and cutaway.
+
+**Walk inside** starts a 1.80 m visitor outside the front door. Press **E** at a door or gate to open or close it. Move with **WASD**, hold **Shift** to jog and drag or use the arrow keys to look around. Follow the stair treads and turn on the half landing to reach the other floor. Scroll to adjust camera distance. **V** switches between third person and eye level. **Return to entrance** resets your position and **Esc** exits the walkthrough.
+
+Gable derives these unfurnished interiors from the saved footprint, openings and seed when you open a house. Older houses need no regeneration. The catalogue, placement silhouette and World Maker model remain unchanged.
+
 ## Apartments
 
 Choose **Apartments** in the category menu for a starter batch. Each batch has one building of each height from two to five residential floors, with two flats per floor. Each floor repeats the same unit layout. A shared lobby and stair link the flats. Finishes range from simple walk-ups to screened balconies and terraces with gravel beds. A stair enclosure on a terrace is for roof access only.
@@ -32,7 +42,9 @@ The saved plan stores the repeating room rectangles in plan.apartments.units[].r
 
 Select **Jewelry shops** to generate four single-storey storefronts in each batch. Ora has arched windows, Muse has a stepped parapet, Lune has a striped awning and Iris has a projecting entrance. Lune and Iris wrap the showroom around the staff room. Every plan has an unfurnished showroom, a staff room, a rear exit and a paved perimeter. Click the doors in Gable to test them. In World Maker walk mode, the glass entrance opens on approach from either side.
 
-![Four jewelry shop exteriors at batch seed 21](examples/Jewelry-shops.jpg)
+The storefronts use limewashed masonry, travertine plinths, beveled brass trim and view-dependent glass reflections. Compare [all four exteriors](examples/Jewelry-shops-before-after.png) or inspect [Ora's arches and raised lettering](examples/Ora-detail-before-after.png) at batch seed 21.
+
+![Jewelry shop exteriors before and after the finish update at batch seed 21](examples/Jewelry-shops-before-after.png)
 
 The building type uses number 5 and slug `jewelry-shop-counteres`. The optional cake-shop template uses number 7.
 

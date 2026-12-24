@@ -3,7 +3,7 @@
   "type": "module",
   "scripts": {
     "build":"node build.mjs",
-    "test": "node tests/generation.mjs && node tests/geometry.mjs && node tests/apartments.mjs && node tests/stations.mjs && node tests/construction.mjs && node tests/exteriors.mjs && node tests/custom-plans.mjs && node tests/jewelry-shops.mjs && node tests/smoke.cjs"
+    "test": "node tests/generation.mjs && node tests/house-interiors.mjs && node tests/geometry.mjs && node tests/apartments.mjs && node tests/stations.mjs && node tests/construction.mjs && node tests/exteriors.mjs && node tests/custom-plans.mjs && node tests/jewelry-shops.mjs && node tests/medical-shops.mjs && node tests/roadside-motels.mjs && node tests/smoke.cjs"
   },
   "dependencies": {
     "esbuild": "0.25.11",

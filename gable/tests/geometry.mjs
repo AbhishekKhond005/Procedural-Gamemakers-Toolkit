@@ -5,6 +5,7 @@ import '../template/example.js'
 import {empty,batch,state} from '../src/catalogue.js'
 import {draft,slotOffset} from '../src/core.js'
 import {build} from '../src/model.js'
+import {surface} from '../src/surfaces.js'
 import {silhouette} from '../src/map.js'
 import {moveLeaf} from '../src/fence.js'
 import {checkDriveway} from './gates.mjs'
@@ -15,7 +16,10 @@ const noop=()=>{}
 const ctx={fillRect:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,closePath:noop,
  fill:noop,ellipse:noop,putImageData:noop,getImageData:()=>({data:[]})}
 globalThis.document={createElement:()=>({getContext:()=>ctx})}
-const shedFacings=new Set(),finishes=new Set()
+const shedFacings=new Set()
+const variants={roof:2,drive:3,brick:2,iron:2}
+const originalWood=['wall','wood','cedar','edge','inside','trim','accent','shutter']
+const seen=Object.fromEntries(Object.keys(variants).map(k=>[k,new Set()]))
 const db=empty()
 function parts(obj){
  const names=[]
@@ -31,12 +35,32 @@ assert.equal(old.title,'Two-story orchard manor')
 assert.ok(!parts(build(old,legacySeed)).includes('Window box'))
 let count=0
 for(const type of houseTypes.values()){
+ const finishes=new Set()
  for(let seed=0;seed<30;seed++){
    batch(db,type,seed*987654321>>>0)
    for(const h of state(db,type).houses){
      assert.deepEqual(h.failures,[])
      const obj=build(h.plan,h.seed)
      if(type===suburban){
+       for(const key of Object.keys(variants))seen[key].add(obj.mats[key].map.name)
+       for(const key of originalWood)assert.equal(obj.mats[key].map,surface(key,h.seed).map,key)
+       obj.root.traverse(m=>{
+         if(!m.isMesh)return
+         if(!originalWood.includes(m.material.name))assert.ok(m.material.map?.name,'Missing downloaded tile on '+m.material.name)
+         if(!m.isInstancedMesh)assert.equal(m.geometry.attributes.wearEdges.count,m.geometry.attributes.position.count)
+         assert.match(m.material.customProgramCacheKey(),/suburban-wear/)
+       })
+       assert.notEqual(obj.mats.plot.map.name,obj.mats.path.map.name)
+       assert.equal(obj.mats.wood.map,obj.mats.cedar.map)
+       if(obj.mats['fabric-trim'])assert.equal(obj.mats['fabric-trim'].color,obj.mats.trim.color)
+       if(seed===0){
+         const repeat=build({...h.plan,weathering:0},h.seed)
+         assert.equal(repeat.weathering.value,0)
+         assert.equal(obj.weathering.value,.55)
+         assert.equal(repeat.triangles,obj.triangles)
+         assert.equal(repeat.draws,obj.draws)
+         for(const key of Object.keys(variants))assert.equal(obj.mats[key].map,repeat.mats[key].map)
+       }
        const names=parts(obj)
        assert.ok(!names.some(n=>['Tree trunk','Garden tree','Shrub','Bloom'].includes(n)))
        for(const part of ['Window box','Downpipe','Gutter lip','Splash block','Vent louver'])
@@ -122,7 +146,8 @@ for(const type of houseTypes.values()){
      count++
    }
  }
+ assert.equal(finishes.size,4,'Four walkway finishes per family')
 }
 assert.ok(shedFacings.size>0)
-assert.equal(finishes.size,4)
+for(const [key,n] of Object.entries(variants))assert.equal(seen[key].size,n,key)
 console.log(count+' models, door pivots, paths and polygon exports checked across both registered modules')

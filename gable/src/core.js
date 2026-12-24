@@ -42,7 +42,7 @@ export function draft(type,seed,slot,attempt=0,noFence=false){
   // Same sequence for all slots and retries, recoverable from one saved house.
   const batchRandom=rng(seed-slotOffset(slot))
   const p=type.plan({random,pick,slot,batchRandom,seed,noFence})
-  if(p.apartments||p.station||p.site||p.shop||p.tenements){
+  if(p.apartments||p.station||p.site||p.shop||p.tenements||p.medical||p.motels){
     if(noFence)p.fenceStyle='none'
     return p
   }

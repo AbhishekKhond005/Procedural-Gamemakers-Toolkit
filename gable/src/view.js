@@ -1,11 +1,14 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {build} from './model.js'
+import {sectionHeight} from './house-walls.js'
+import {startTour} from './house-tour.js'
 import {moveLeaf} from './fence.js'
 import {trafficPreview} from './station-traffic.js'
 import {paintColor} from './finishes.js'
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
 const canvas=renderer.domElement,scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.1,400)
+canvas.tabIndex=-1
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 // Neutral inspection lights only. The outdoor sky, fog and grade belong
 // to World Maker. Night is a temporary fixture preview on this local model.
@@ -35,14 +38,19 @@ export function recolor(k,v){
  current.mats[k].color.copy(paintColor(k,v,current.site||current.mats.glass.userData.commercial))
  dirty=true
 }
-function load(house){
+export function weathering(percent){
+ current.weathering.value=percent/100
+ dirty=true
+}
+function load(house,interior){
+ renderer.localClippingEnabled=!!interior
  if(current){
    scene.remove(current.root)
    const geometries=new Set()
    current.root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose()})
    geometries.forEach(g=>g.dispose());Object.values(current.mats).forEach(m=>m.dispose())
  }
- current=build(house.plan,house.seed)
+ current=build(house.plan,house.seed,undefined,interior)
  if(house.plan.site){
    current.site=house.plan.site
    const [x,z]=current.anchors.frontDoor
@@ -78,7 +86,7 @@ function load(house){
 function frame(house,w,h,preview,rear=false,basement=false){
  renderer.setSize(w,h,false)
  camera.aspect=w/h;camera.updateProjectionMatrix()
- const {apartments,station,site,shop,tenements,plot,z}=house.plan
+ const {apartments,station,site,shop,tenements,plot,z,medical,motels}=house.plan
  const deep=house.plan.frontYard
  controls.target.set(0,preview?.9:1,rear?-1:preview?1.75:1.25)
  if(apartments)controls.target.set(0,apartments.height*.43,z*.47)
@@ -114,7 +122,16 @@ function frame(house,w,h,preview,rear=false,basement=false){
    controls.target.set(0,1.48,rear?-1.2:1.25)
    axis.set(rear?.47:-.36,rear?.43:.26,rear?-1:1).normalize()
  }
- if(apartments||station||site||shop||tenements){
+ if(medical){
+   controls.target.set(0,1.8,rear?-1.1:1.1)
+   axis.set(rear?.43:-.35,rear?.38:.25,rear?-1:1).normalize()
+ }
+ if(motels){
+   controls.target.set(0,1.9,rear?-1.1:1.1)
+   const angle=motels.finish?-Math.sign(motels.mainDoor.x)*.48:-.35
+   axis.set(rear?.43:angle,rear?.38:motels.finish?.36:.25,rear?-1:1).normalize()
+ }
+ if(apartments||station||site||shop||tenements||medical||motels){
    // Fit the nearest plot corner and the roof, including asymmetric parking lots.
    const right=new T.Vector3().crossVectors(camera.up,axis).normalize()
    const up=new T.Vector3().crossVectors(axis,right)
@@ -122,7 +139,9 @@ function frame(house,w,h,preview,rear=false,basement=false){
    distance=0
    for(const i of [-1,1])for(const j of [-1,1]){
      const corners=[new T.Vector3(i*plot[0]/2,house.plan.parking==='basement'?-2.85:0,j*plot[1]/2),
-       shop?new T.Vector3(i*house.plan.w/2,house.plan.blocks[0].h+.65,z+j*house.plan.d/2):
+       motels?new T.Vector3(i*(house.plan.w/2+.5),Math.max(motels.signTop||0,6.5),j*(house.plan.d/2+.5)):
+        medical?new T.Vector3(i*house.plan.w/2,medical.signTop||house.plan.blocks[0].h+4.2,z+j*house.plan.d/2):
+        shop?new T.Vector3(i*house.plan.w/2,house.plan.blocks[0].h+.65,z+j*house.plan.d/2):
        site?new T.Vector3(i*plot[0]/2,1.55,j*plot[1]/2):
        station?new T.Vector3(station.sign.x+i*1.85,9.2,station.sign.z+j*.42):
        tenements?new T.Vector3(house.plan.x+i*plot[0]/2,tenements.height+3.4,z+j*plot[1]/2):
@@ -152,10 +171,48 @@ export function preview(house,exportPlan){
  frame(house,720,436,true)
  return canvas.toDataURL()
 }
-export function show(house,container){
- const obj=load(house);container.append(canvas)
+export function show(house,container,interior){
+ const obj=load(house,interior);container.append(canvas)
  let basement=false
- const resize=rear=>{if(container.clientWidth)frame(house,container.clientWidth*devicePixelRatio,container.clientHeight*devicePixelRatio,false,rear,basement)}
+ let floor,tour
+ function resize(rear){
+   if(!container.clientWidth)return
+   frame(house,container.clientWidth*devicePixelRatio,container.clientHeight*devicePixelRatio,false,rear,basement)
+   if(!floor)return
+   const {w,d,entryDepth,frontYard,setback,blocks}=house.plan
+   const b=blocks.find(b=>(b.base||0)===floor.base)
+   if(house.plan.medical){
+     controls.target.set(0,floor.base,house.plan.z)
+     const distance=Math.max(house.plan.d+.8,house.plan.w/camera.aspect)*2.2+2.4
+     camera.position.copy(controls.target).addScaledVector(new T.Vector3(-.07,1.02,rear?-.34:.34).normalize(),distance)
+     controls.update();dirty=true;return
+   }
+   if(house.plan.motels){
+     const rects=floor.rooms.map(r=>r.rect)
+     const x0=Math.min(...rects.map(r=>r[0])),x1=Math.max(...rects.map(r=>r[2]))
+     const z0=Math.min(...rects.map(r=>r[1])),z1=Math.max(...rects.map(r=>r[3]))
+     controls.target.set((x0+x1)/2,floor.base,(z0+z1)/2)
+     const distance=Math.max(z1-z0+.8,(x1-x0)/camera.aspect)*2.2+2.4
+     camera.position.copy(controls.target).addScaledVector(new T.Vector3(-.07,1.02,rear?-.34:.34).normalize(),distance)
+     controls.update();dirty=true;return
+   }
+   const depth=floor.base?b.d:d+entryDepth
+   const span=floor.base?b.w:w+house.plan.garage
+   controls.target.set(floor.base?b.x:0,floor.base,b.z+(floor.base?0:entryDepth/2)-(frontYard?setback:0))
+   const distance=Math.max(depth,span/camera.aspect)*2.2+2
+   camera.position.copy(controls.target).addScaledVector(new T.Vector3(-.065,1,rear?-.36:.36).normalize(),distance)
+   controls.update();dirty=true
+ }
+ function section(level){
+   floor=level
+   // Clip the shadow pass and picking rays at the same height as the walls.
+   obj.section=level?new T.Plane(new T.Vector3(0,-1,0),level.base+sectionHeight):null
+   for(const m of Object.values(obj.mats)){
+     m.clippingPlanes=level?[obj.section]:null
+     m.clipShadows=!!level
+   }
+   resize(false)
+ }
  const observer=new ResizeObserver(()=>{
    if(!container.clientWidth)return
    const w=container.clientWidth*devicePixelRatio,h=container.clientHeight*devicePixelRatio
@@ -165,7 +222,13 @@ export function show(house,container){
  let id,last=performance.now()
  function tick(now){
    const dt=Math.min(.05,(now-last)/1000);last=now
-   for(const pivot of obj.moving)if(moveLeaf(pivot,dt))dirty=true
+   let moved=false
+   for(const pivot of obj.moving)if(moveLeaf(pivot,dt)){
+     pivot.updateMatrixWorld(true)
+     moved=true
+   }
+   if(tour)tour.update(dt,moved)
+   if(tour||moved)dirty=true
    if(dirty){renderer.render(scene,camera);dirty=false}
    id=requestAnimationFrame(tick)
  }
@@ -186,15 +249,23 @@ export function show(house,container){
    camera.position.set(c.x-side*1.57,1.99,front+5.48)
    controls.update();dirty=true
  }
- return {obj,reset:resize,cutaway,traffic,inspectCargo,close(){cancelAnimationFrame(id);observer.disconnect();canvas.remove()}}
+ function walk(hud,exit){
+   tour?.stop()
+   tour=hud?startTour({obj,plan:house.plan,scene,camera,canvas,controls,hud,exit}):null
+   if(!tour)resize(false)
+ }
+ return {obj,reset:resize,section,walk,cutaway,traffic,inspectCargo,close(){
+   tour?.stop();cancelAnimationFrame(id);observer.disconnect();canvas.remove()
+ }}
 }
 let start
 canvas.addEventListener('pointerdown',e=>start=[e.clientX,e.clientY])
 canvas.addEventListener('click',e=>{
- if(!current.doors[0]?.visible||!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>5)return
+ if(!controls.enabled||!current.doors[0]?.visible||!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>5)return
  const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster()
  ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},camera)
- const hit=ray.intersectObject(current.root)[0]
+ const visible=point=>!current.section||current.section.distanceToPoint(point)>=0
+ const hit=ray.intersectObject(current.root).find(hit=>visible(hit.point))
  let o=hit?.object
  while(o&&!current.moving.includes(o))o=o.parent
  // Also accept a click in the empty doorway when the leaf is edge-on.
@@ -207,7 +278,7 @@ canvas.addEventListener('click',e=>{
      const point=local.intersectPlane(new T.Plane(new T.Vector3(0,0,1),0),new T.Vector3())
      if(!point||dir*point.x<0||dir*point.x>w||point.y<(garage?-h:0)||point.y>(garage?0:h))continue
      const dist=point.distanceTo(local.origin)
-     if(dist<limit){limit=dist;o=door}
+     if(dist<limit&&visible(ray.ray.at(dist,new T.Vector3()))){limit=dist;o=door}
    }
  }
  if(o){

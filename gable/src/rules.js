@@ -65,6 +65,46 @@ const tenementChecks={
  scale:[p=>p.holes.every(o=>o.kind==='window'?o.w>=.75&&o.w<=3.4&&o.h>=.75&&o.h<=2.4:
    o.kind==='garage'?o.w>=2.5&&o.h>=2.05&&o.h<=2.9:o.h>=1.95&&o.h<=2.45&&o.w>=.85&&o.w<=1.45)]
 }
+const medicalChecks={
+ asymmetry:[p=>Math.abs(p.entry)>.2],
+ practical:[openingFit,p=>{
+   const [{rooms,doors}]=p.floorPlans
+   const front=p.holes.find(o=>o.face==='front'&&o.kind==='door')
+   const rear=p.holes.find(o=>o.face==='back'&&o.kind==='door')
+   return p.blocks.length===1&&rooms.length===2&&doors.length===1&&front&&rear&&
+     p.holes.filter(o=>o.kind==='window').length>=2&&
+     rooms.every(r=>r.rect[2]-r.rect[0]>2&&r.rect[3]-r.rect[1]>2)
+ }],
+ mix:[(p,fresh)=>fresh.every(h=>h.plan.medical.style!==p.medical.style)],
+ scale:[p=>p.holes.every(o=>o.kind==='window'?o.w>=1&&o.w<=3.4&&o.h>=1.6&&o.h<=2.4:
+   o.h>=2.05&&o.h<=2.45&&o.w>=.9&&o.w<=1.7)]
+}
+const motelLayout=p=>{
+  const m=p.motels,ground=p.floorPlans[0]
+  const blocksOk=p.blocks.every(b=>b.base===0||b.base===3.1)
+  const roomsOk=ground.rooms.filter(r=>r.use!=='outdoor').length>=2&&
+    p.floorPlans.every(l=>l.rooms.length>=1)
+  const stairsOk=m.stairs.every(s=>{
+    const rise=(s.toY-s.fromY)/s.steps
+    const [x0,z0,x1,z1]=s.rect
+    const run=s.axis==='z'?Math.abs(z1-z0):Math.abs(x1-x0)
+    return rise>=.09&&rise<=.21&&(s.steps-1)>=8&&run/(s.steps-1)>=.2
+  })
+  const deckOk=m.storeys===1||m.decks.length>=1&&m.guards.some(g=>g.kind==='rail')
+  const roofDeck=m.levels.length===3?m.decks.some(d=>d.mat==='membrane'&&d.top>5.9):true
+  return blocksOk&&roomsOk&&stairsOk&&deckOk&&roofDeck&&m.parking.length>=3&&
+    p.plot[0]>=Math.max(...p.blocks.map(b=>Math.abs(b.x)+b.w/2))*2&&
+    p.plot[1]>=Math.max(...p.blocks.map(b=>Math.abs(b.z)+b.d/2))*2
+}
+const motelAsym=p=>Math.abs(p.entry)>.2
+const motelScale=p=>p.holes.every(o=>o.kind==='window'?o.w>=.68&&o.w<=3.4&&o.h>=.68&&o.h<=2.4:
+  o.h>=1.9&&o.h<=2.45&&o.w>=.84&&o.w<=1.4)
+const motelChecks={
+  asymmetry:[motelAsym],
+  practical:[openingFit,motelLayout],
+  mix:[(p,fresh)=>fresh.every(h=>h.plan.motels.concept!==p.motels.concept)],
+  scale:[motelScale]
+}
 const siteChecks={
  asymmetry:[p=>Math.abs(p.site.containers[0].x)>p.plot[0]/4],
  practical:[p=>{
@@ -82,7 +122,7 @@ export function generate(t,seed,slot,rules,fresh){
  for(let i=0;i<20;i++){
    const plan=draft(t,seed,slot,i,rules.noFence), failures=[]
    if(t.viable&&!t.viable(plan))continue
-   const tests=plan.tenements?tenementChecks:plan.shop?shopChecks:plan.site?siteChecks:plan.station?stationChecks:plan.apartments?apartmentChecks:checks
+   const tests=plan.motels?motelChecks:plan.tenements?tenementChecks:plan.medical?medicalChecks:plan.shop?shopChecks:plan.site?siteChecks:plan.station?stationChecks:plan.apartments?apartmentChecks:checks
    for(const [k,list] of Object.entries(tests))if(rules[k])for(const test of list)
      if(!test(plan,fresh,t.area))failures.push(test.name)
    if(!best||best.failures.length>failures.length)best={plan,failures,attempt:i}

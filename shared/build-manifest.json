@@ -64,6 +64,18 @@
       "file": "./asset-maker/extensions/building-utilities.js",
       "sha256": "01af360865ba2db67cb02793bd354cc49ecffed9eacd558a9bd60ea225b2034d",
       "bytes": 8110
+    },
+    {
+      "tool": "gable",
+      "file": "./gable/extensions/roadside-motels.js",
+      "sha256": "20f081953a82fab038cf4912a9d323295b9c289202ed26fc9f35d37e7c01e98c",
+      "bytes": 14170
+    },
+    {
+      "tool": "gable",
+      "file": "./gable/extensions/walk-in-medical-shop.js",
+      "sha256": "0b10d3289798d545a8cf457136e97da93b664fde93a702d37c63941a3cbee04e",
+      "bytes": 7297
     }
   ]
 }

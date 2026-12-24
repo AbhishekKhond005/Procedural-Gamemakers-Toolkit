@@ -2,7 +2,7 @@ import * as T from 'three'
 const key=v=>Math.round(v*100000)
 // Preserve authored data across UV seams and hard edges. Only weld vertices
 // whose transformed normals and all attribute values agree.
-function combine(parts,inverse){
+function combine(parts,inverse,partEdges){
  const positions=[],normals=[],uvs=[],indices=[],vertices=new Map(),faces=new Set()
  const channels=new Map()
  for(const m of parts){
@@ -12,6 +12,7 @@ function combine(parts,inverse){
    }
  }
  if(parts[0].material.vertexColors&&!channels.has('color'))channels.set('color',{size:3,values:[]})
+ if(partEdges)channels.set('wearEdges',{size:4,values:[]})
  const matrix=new T.Matrix4(),normalMatrix=new T.Matrix3(),v=new T.Vector3(),n=new T.Vector3()
  const rotation=new T.Matrix4(),corner=new T.Vector3()
  for(const m of parts){
@@ -22,6 +23,7 @@ function combine(parts,inverse){
    if(!m.geometry.attributes.normal)m.geometry.computeVertexNormals()
    const {index,attributes}=m.geometry
    const {position,uv,normal}=attributes
+   const edges=partEdges?.(m)
    const count=index?index.count:position.count
    const ids=[],coords=[]
    for(let j=0;j<position.count;j++){
@@ -42,14 +44,17 @@ function combine(parts,inverse){
        const width=normal.getX(j)?m.scale.z:m.scale.x
        const height=normal.getY(j)?m.scale.z:m.scale.y
        u*=width;w*=height
-       if(['trim','wood','cedar','edge','shutter','accent','panel'].includes(m.material.name)){
+       if(m.userData.courseOrigin){
+         // Keep siding and mortar courses aligned across cuts for doors and windows.
+         u+=m.userData.courseOrigin[0];w+=m.userData.courseOrigin[1]
+       }else if(['trim','wood','cedar','edge','shutter','accent','panel'].includes(m.material.name)){
          if(height>width)[u,w]=[w,u]
          u+=m.position.x;w+=m.position.y+m.position.z
        }
      }
      let id=point+':'+[n.x,n.y,n.z,u,w].map(key).join(',')
      for(const [name,channel] of channels){
-       const attr=attributes[name]
+       const attr=name==='wearEdges'&&edges?edges:attributes[name]
        const value=[]
        for(let k=0;k<channel.size;k++){
          const fallback=name==='color'||name==='roughness'?1:0
@@ -70,6 +75,7 @@ function combine(parts,inverse){
    for(let j=0;j<count;j+=3){
      // Trim backs embedded in walls and undersides of grounded parts.
      if(m.geometry.type==='BoxGeometry'){
+       if(m.userData.embeddedEnds&&j>=12&&j<24)continue
        if(j>=30&&['Shutter','Casing','Lintel','Mullion','Sash','Upper pane','Raised panel','Inset','Crossbar','Lantern'].includes(m.name))continue
        if(j>=18&&j<24&&Math.abs(m.position.y-m.scale.y/2)<.00001)continue
      }
@@ -87,7 +93,7 @@ function combine(parts,inverse){
  g.setIndex(indices)
  return g
 }
-export function optimize(source,doors){
+export function optimize(source,doors,partEdges){
  const root=new T.Group(),below=new Map(),buckets=new Map(),instances=new Map(),moving=new Set()
  let triangles=0,draws=0,fenceTriangles=0,fenceDraws=0
  for(const pivot of doors)pivot.traverse(o=>moving.add(o))
@@ -131,7 +137,17 @@ export function optimize(source,doors){
  }
  function bake(parent,map){
    const inv=parent.matrixWorld.clone().invert()
-   for(const [mat,list] of map)emit(parent,new T.Mesh(combine(list,inv),mat),list)
+   for(const [mat,list] of map){
+     const geo=combine(list,inv,partEdges)
+     if(partEdges){
+       // Static parts reuse position. Give each moving panel a permanent
+       // offset in its closed pose so adjacent garage sections age differently.
+       const p=geo.attributes.position
+       geo.setAttribute('wearPoint',parent===root?p:p.clone().applyMatrix4(
+         new T.Matrix4().copyPosition(parent.matrixWorld)))
+     }
+     emit(parent,new T.Mesh(geo,mat),list)
+   }
  }
  if(below.size){
    const garage=new T.Group()
@@ -139,8 +155,35 @@ export function optimize(source,doors){
    root.add(garage);bake(garage,below)
  }
  bake(root,buckets)
+ const flush=doors.filter(o=>o.userData.flush)
+ let leaves
  for(const pivot of doors){
    root.attach(pivot)
+   if(pivot.userData.flush){
+     // One draw for the whole house's flush doors. Keep a separate hinge
+     // per opening for motion, picking and the walker's collision tests.
+     if(!leaves){
+         const parts=pivot.children,geo=combine(parts,pivot.matrixWorld.clone().invert(),partEdges)
+       leaves=new T.InstancedMesh(geo,parts[0].material,flush.length)
+       leaves.userData.movingInstances=true
+       const pick=leaves.raycast.bind(leaves)
+       leaves.raycast=(ray,hits)=>{
+         const start=hits.length
+         pick(ray,hits)
+         for(let i=start;i<hits.length;i++)hits[i].object=flush[hits[i].instanceId]
+       }
+       emit(root,leaves,parts)
+     }
+     const id=flush.indexOf(pivot),scale=new T.Vector3(pivot.userData.w/flush[0].userData.w,1,1)
+     pivot.clear()
+     pivot.syncLeaf=()=>{
+       pivot.updateMatrix()
+       leaves.setMatrixAt(id,pivot.matrix.clone().scale(scale))
+       leaves.instanceMatrix.needsUpdate=true
+       leaves.boundingSphere=null
+     }
+     pivot.syncLeaf()
+   }
    // Garage sections must keep independent transforms around the track bend.
    for(const part of pivot.userData.garage?pivot.children:[pivot]){
      const map=new Map()

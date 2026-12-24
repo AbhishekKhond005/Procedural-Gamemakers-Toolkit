@@ -1,10 +1,12 @@
 import {metres,squareMetres,sceneUnits,dimensions,unitMetadata,unitsPerMetre} from '../../shared/units.js'
 import {floorPlan} from './floor-plan.js'
+import {houseInterior} from './house-plan.js'
+import {houseWalls} from './house-walls.js'
 import {trafficPlan} from './traffic-plan.js'
 import {groups,starterSeed} from './core.js'
 import {publishCatalogue} from './feed.js'
 import {empty,state,batch,restore} from './catalogue.js'
-import {preview,show,lighting,recolor} from './view.js'
+import {preview,show,lighting,recolor,weathering} from './view.js'
 import {silhouette,drawMap} from './map.js'
 import {sourceCopy,sourceMode} from '../../shared/source-copy.js'
 const $=id=>document.getElementById(id),key='gable.catalogue.1',cache=new Map()
@@ -77,15 +79,19 @@ function generate(initial){
  $('status').textContent='Batch seed '+n+'   ·   Bookmark any designs you want to keep before generating again.'
 }
 function view(h){
- const p=h.plan
+ const p=houseInterior(h),interior=p!==h.plan||!!p.medical||!!p.motels
  $('title').textContent=type.name+' '+h.label+'  /  '+p.title
  const levels=p.floorPlans||[],level=$('level')
  $('viewer').classList.toggle('apartments',!!p.apartments||!!p.station?.flow||levels.length>0)
  $('viewer').showModal()
- let map=false,layout=false,basement=false,night=false,data,pic,drawing
+ let map=false,layout=false,basement=false,night=false,cut=false,walking=false,data,pic,drawing
  let traffic=!!p.station?.flow
  level.replaceChildren(...levels.map((floor,i)=>new Option(floor.name,i)))
- level.onchange=()=>{drawing=null;mode()}
+ level.onchange=()=>{
+   drawing=null
+   if(cut)session.section(levels[level.value])
+   mode()
+ }
  const lanes=p.station?.flow?.lanes,route=$('route'),distance=$('distance')
  route.replaceChildren(new Option('All lanes',''))
  for(const lane of lanes||[])route.add(new Option('Test pump '+lane.pumpId,lane.route))
@@ -98,15 +104,26 @@ function view(h){
    $('basement').textContent=basement?'Building':'Basement'
    $('traffic').hidden=!p.station?.flow||map||layout
    $('traffic').textContent=traffic?'Hide traffic':'Show traffic'
-   level.hidden=!layout||!!p.station||levels.length<2
-   $('layout').hidden=!p.apartments&&!p.station?.flow&&!levels.length
+   level.hidden=map||(!layout&&!cut)||!!p.station||levels.length<2
+   $('houseTools').hidden=!interior||map||layout
+   $('tour').hidden=!walking
+   $('walk').textContent=walking?'Exit walk':'Walk inside'
+   $('cutaway').hidden=walking
+   $('cutaway').textContent=cut?'Exterior':'Cutaway'
+   $('layout').hidden=walking||!p.apartments&&!p.station?.flow&&!levels.length
+   $('mode').hidden=walking
    $('layout').textContent=layout?'3D view':p.station?'Traffic plan':'Floor plan'
    $('mode').textContent=map?'3D view':'Silhouette'
    for(const k of ['scene','time','reset','rear','colors'])$(k).hidden=map||layout
-   $('rear').hidden=$('colors').hidden=map||layout||basement
+   $('rear').hidden=$('colors').hidden=map||layout||basement||walking
    $('map').hidden=!map&&!layout
    $('downloads').hidden=!map
-   $('stats').hidden=layout
+   $('stats').hidden=layout||walking
+   $('reset').textContent=walking?'Return to entrance':'Reset view'
+   if(walking){
+     $('hint').textContent='WASD move · Shift jog · Drag or arrows to look · E door · Scroll zoom · V camera · Esc exit walk'
+     return
+   }
    if(layout){
      if(p.station){
        $('hint').textContent=(lanes?'Q = queue · P = pump · Pick a pump to trace its route':'Blue route · Amber queue · White fuel bays')+' · '+p.plot.map(v=>metres(v).toFixed(1)).join(' × ')+' m'
@@ -116,7 +133,9 @@ function view(h){
        distance.hidden=!active
        if(active)distance.oninput()
      }else{
-       $('hint').textContent=p.shop?'Ground floor. The staff room has a separate rear exit.':'Suggested room layout. Blue windows are frosted. Dimensions and areas are approximate.'
+       $('hint').textContent=interior?(p.motels?'Walkable '+levels[level.value].name.toLowerCase()+'. Arcs show door swings and arrows show stair travel. Use the floor menu to change levels.':p.medical?'Ground floor. The back room opens from the buying area and has a separate rear exit. Arcs show door swings. Blue glass is clear.':
+         p.shop?'Ground floor. The staff room has a separate rear exit.':'Suggested room layout. Blue windows are frosted. Dimensions and areas are approximate.'):
+         'Suggested room layout. Blue windows are frosted. Dimensions and areas are approximate.'
        drawing??=floorPlan(p,Number(level.value))
      }
      $('map').replaceChildren(drawing)
@@ -131,9 +150,25 @@ function view(h){
      $('map').replaceChildren(pic)
    }
  }
- mode();session=show(h,$('scene'))
- $('title').title=h.id+' · seed '+h.seed
+ mode()
+ session=show({...h,plan:p},$('scene'),interior?houseWalls:undefined)
  $('stats').textContent=dimensionsText(p)+' / '+session.obj.triangles.toLocaleString()+' triangles · '+session.obj.draws+' batches'
+ $('cutaway').onclick=()=>{
+   cut=!cut
+   rear=false;$('rear').textContent=rearLabel
+   session.section(cut?levels[level.value]:null)
+   mode()
+ }
+ function walk(on){
+   if(cut){cut=false;session.section(null)}
+   walking=on
+   rear=false;$('rear').textContent=rearLabel
+   session.walk(on?{room:$('room'),size:$('roomSize'),action:$('useDoor')}:null,()=>walk(false))
+   mode()
+ }
+ $('walk').onclick=()=>walk(!walking)
+ $('viewer').oncancel=e=>{if(walking){e.preventDefault();walk(false)}}
+ $('title').title=h.id+' · seed '+h.seed
  if(p.site){
    const cargo=session.obj.doors.filter(d=>d.userData.cargo)
    const update=()=>$('moveCargo').textContent=cargo.every(d=>d.userData.open)?'Close cargo doors':'Open cargo doors'
@@ -150,7 +185,7 @@ function view(h){
  $('traffic').onclick=()=>{traffic=!traffic;session.traffic(traffic);mode()}
  $('layout').onclick=()=>{map=false;layout=!layout;mode()}
  let rear=false
- const rearLabel=p.station||p.site||p.shop?'Rear':'Backyard'
+ const rearLabel=p.station||p.site||p.shop||p.medical||p.motels?'Rear':'Backyard'
  function orient(back){
    rear=back;session.reset(back);$('rear').textContent=back?'Front':rearLabel
  }
@@ -160,7 +195,7 @@ function view(h){
    basement=!basement;rear=false;$('rear').textContent='Backyard'
    session.cutaway(basement);mode()
  }
- $('reset').onclick=()=>orient(false)
+ $('reset').onclick=()=>walking?walk(true):orient(false)
  $('time').textContent='Night';$('stage').classList.remove('night')
  $('time').onclick=()=>{
    night=!night;lighting(night);$('time').textContent=night?'Day':'Night'
@@ -171,12 +206,30 @@ function view(h){
  $('colors').replaceChildren()
  for(const k of ['accent','trim','roof','shutter']){
    if(k==='shutter'&&!p.shutters&&!p.holes.some(o=>o.shutters))continue
-   const names=p.shop?{accent:'Frames',trim:'Trim',roof:'Coping'}:p.site?{accent:'Container',trim:'Timber',roof:'Steel',shutter:'Other containers'}:
+   const names=p.motels?{accent:'Doors',trim:'Trim',roof:'Roof',shutter:'Shutters'}:p.medical?{accent:'Red trim',trim:'Cream trim',roof:'Roof',shutter:'Shutters'}:p.shop?{accent:'Frames',trim:'Trim',roof:'Coping'}:p.site?{accent:'Container',trim:'Timber',roof:'Steel',shutter:'Other containers'}:
      {accent:p.station?'Brand':'Door',trim:'Trim',roof:'Roof',shutter:'Shutters'}
    if(p.site&&k==='roof'&&!p.site.frame)continue
    const label=el('label',$('colors'),names[k])
    const input=el('input',label);input.type='color';input.value=p.palette[k]
    input.oninput=()=>{p.palette[k]=input.value;recolor(k,input.value);cache.delete(h);save()}
+ }
+ if(session.obj.weathering){
+   const label=el('label',$('colors'),'Weathering')
+   const slider=el('input',label)
+   const value=el('span',label)
+   const initial=Math.round(session.obj.weathering.value*100)
+   Object.assign(slider,{id:'weathering',type:'range',min:0,max:100,step:1,value:initial})
+   slider.setAttribute('aria-label','Weathering')
+   value.textContent=initial+'%'
+   slider.oninput=()=>{
+     const percent=slider.valueAsNumber
+     value.textContent=percent+'%'
+     h.plan.weathering=percent
+     weathering(percent)
+     cache.delete(h)
+     data=pic=null
+   }
+   slider.onchange=save
  }
  $('viewer').onclose=()=>{session.close();if(!cache.has(h))render()}
 }

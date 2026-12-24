@@ -84,7 +84,7 @@ const bevels=new Set(['Balcony floor','Lobby canopy','Seat','Parapet','Coping','
  'Canopy','Column guard','Canopy column','Island curb','Display unit','Dispenser','Pump cap',
  'Pump toe','Price board','Brand board','Air cabinet','Service ledge','Counter base','Shop awning',
  'Roof plant','Wheel stop','Kiosk roof','Cap','Post shoe'])
-function bevel(m){
+export function bevel(m){
  const {x:w,y:h,z:d}=m.scale
  const cut=Math.min(.032,w*.15,h*.18,d*.15)
  const shape=new Shape(),a=w/2-cut,b=d/2-cut

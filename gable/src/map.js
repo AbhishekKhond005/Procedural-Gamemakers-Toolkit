@@ -48,6 +48,11 @@ export function silhouette(h,obj){
    // Remove raised islands, sign base and the pedestrian route from the paved apron.
    layers.driveway=clip.difference(layers.driveway,layers.footprint,layers.paths)
  }
+ if(h.plan.motels?.finish){
+   // Reserve the open court as part of the plot and keep the L-shaped footprint.
+   layers.plot=[rect(-width/2,-depth/2,width/2,depth/2)]
+   layers.driveway=clip.difference(layers.driveway,layers.footprint,layers.paths)
+ }
  if(h.plan.apartments){
    // The ramp cuts the lawn, not the property. Stairs are inside the footprint.
    const {x,z,w,d}=h.plan
@@ -72,7 +77,7 @@ export function silhouette(h,obj){
  return {schema:'gable.silhouette/1',id:h.id,type:h.type,...unitMetadata,axes:['x','z'],front:[0,1],
    ...(h.plan.station?.flow?.lanes?{flow:h.plan.station.flow}:{}),
    fenceStyle:style,gates:gates.map(({kind,x,z,width,leaves})=>({kind,center:[x,z],width,leaves})),
-   origin:'plot-center',width,depth,parking:h.plan.apartments?h.plan.parking:h.plan.garage?'garage':h.plan.parkX===null?'none':'pad',layers,anchors:obj.anchors,
+   origin:'plot-center',width,depth,parking:h.plan.apartments||h.plan.motels?h.plan.parking:h.plan.garage?'garage':h.plan.parkX===null?'none':'pad',layers,anchors:obj.anchors,
    raster:{width:Math.round(width*48),height:Math.round(depth*48),topLeft:[-width/2,-depth/2]}}
 }
 export function drawMap(data){

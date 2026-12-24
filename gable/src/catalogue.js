@@ -7,7 +7,7 @@ export function state(db,t){
  return c
 }
 function identity(h){
- const {palette,...shape}=h.plan
+ const {palette,weathering,...shape}=h.plan
  let hash=2166136261
  for(const ch of JSON.stringify(shape))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
  return h.seed+'-'+(hash>>>0)
@@ -36,6 +36,8 @@ export function restore(db,input){
    const seen=new Set()
    for(const h of c.houses){
      const n=Number(h.label.split('.')[1])
+     if(h.plan.weathering!==undefined&&(!Number.isInteger(h.plan.weathering)||h.plan.weathering<0||h.plan.weathering>100))
+       throw Error('Invalid house weathering')
      if(!Number.isSafeInteger(n)||n<1||h.label!==t.number+'.'+n||h.id!==t.slug+'-'+h.label||h.type!==t.slug||seen.has(n)||
        !Number.isInteger(h.seed)||!Array.isArray(h.plan.blocks)||!Array.isArray(h.plan.holes)||!h.plan.plot?.every(Number.isFinite)||
        !Object.values(h.plan.palette).every(v=>/^#[0-9a-f]{6}$/i.test(v)))throw Error('Invalid house record')

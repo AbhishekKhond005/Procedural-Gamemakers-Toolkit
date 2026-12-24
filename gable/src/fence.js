@@ -207,5 +207,6 @@ export function moveLeaf(pivot,dt){
    pivot.translateX(a.slideDistance*progress)
  }else if(a.garage)slideGarage(pivot,progress)
  else pivot.rotateY(progress*(a.swing??Math.PI/2)*(a.dir||1))
+ pivot.syncLeaf?.()
  return true
 }

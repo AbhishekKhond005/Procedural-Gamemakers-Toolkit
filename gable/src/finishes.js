@@ -5,16 +5,16 @@ import {rng} from './core.js'
 // same repeats so every overlap lines up with its painted shadow.
 export const lap=.19, shingle=.18
 const repeats={wall:lap*24,timber:2.8,roof:shingle*18,brick:2.4,stone:3.2,
- plaster:3.7,cement:4.5,aggregate:5.8,metal:2.1,membrane:3.6}
+ plaster:3.7,cement:4.5,aggregate:5.8,metal:2.1,membrane:3.6,limewash:5.76,travertine:3.6}
 const relief={wall:.009,timber:.004,roof:.012,brick:.012,stone:.016,plaster:.003,
- cement:.004,aggregate:.009,metal:.0007,membrane:.005}
+ cement:.004,aggregate:.009,metal:.0007,membrane:.005,limewash:.0018,travertine:.003}
 const cache=new Map()
 const clamp=x=>Math.max(0,Math.min(1,x))
 const smooth=x=>x*x*(3-2*x)
 
 // Periodic value noise. Unequal frequencies along the two axes give sawn
 // boards long fibres, while masonry uses isotropic fields at several scales.
-function field(size,nx,ny,r){
+export function field(size,nx,ny,r){
  const out=new Float32Array(size*size)
  const grid=Float32Array.from({length:nx*ny},()=>r()-.5)
  for(let y=0;y<size;y++){
@@ -30,12 +30,14 @@ function field(size,nx,ny,r){
 function generate(kind){
  const wood=kind==='wall'||kind==='timber',roof=kind==='roof'
  const brick=kind==='brick',stone=kind==='stone',metal=kind==='metal'
- const n=kind==='wall'||roof?1024:512
+ const lime=kind==='limewash',slab=kind==='travertine'
+ const n=kind==='wall'||roof||lime?1024:512
  const r=rng(1327+kind.charCodeAt(0)*37+kind.length)
  const broad=field(n,5,5,r),wear=field(n,wood?9:31,wood?107:31,r)
  const grain=field(n,wood?19:121,wood?359:121,r)
+ const streaks=lime?field(n,213,16,r):slab?field(n,12,176,r):null
  const albedo=new Uint8ClampedArray(n*n*4),reliefMap=new Uint8ClampedArray(n*n*4)
- const rows=roof?18:brick?24:stone?12:24,cols=roof?11:brick?10:stone?6:1
+ const rows=roof?18:brick?24:stone?12:lime?16:slab?8:24,cols=roof?11:brick?10:stone?6:lime?8:slab?5:1
  const tiles=Array.from({length:rows*cols},()=>r()-.5)
  const offsets=Array.from({length:rows},()=>r())
  const hues=tiles.map(()=>r()-.5)
@@ -103,6 +105,31 @@ function generate(kind){
          albedo[4*i+2]=tone*(.91-joint*.43)
        }
      }
+   }else if(lime||slab){
+     // Limewashed ashlar and vein-cut plinths. Let the render fill most
+     // of the bed joints, leaving intermittent edges and worn patches.
+     const row=v*rows,j=Math.floor(row),col=u*cols+(lime?j%2*.5:0)
+     piece=j*cols+Math.floor(col)%cols
+     const distance=Math.min(Math.abs(row-Math.round(row))/rows,
+       Math.abs(col-Math.round(col))/cols)*repeats[kind]
+     const seam=clamp((.012-distance+fine*.005)*120)
+     const vein=streaks[i]
+     if(lime){
+       const thin=clamp(.44+cloud+stain*.7+fine*.36)
+       const chip=clamp((cloud+stain*.56+fine*.38+dust*.19-.33)*16)
+       const cut=seam*thin
+       tone=237+tiles[piece]*18+cloud*27+stain*11+fine*10+dust*10-cut*30-chip*34
+       warmth=cloud*9+chip*9
+       height=.52+fine*.09+dust*.06-cut*.33-chip*.16
+       rough=.84+thin*.1
+       cavity=1-cut*.23
+     }else{
+       const pore=clamp((vein+fine*.44+dust*.26-.36)*9)
+       tone=230+tiles[piece]*24+cloud*14+vein*23+fine*8+dust*9-seam*51-pore*29
+       height=.53+vein*.11-pore*.18-seam*.41
+       rough=.78+seam*.15
+       cavity=1-seam*.31
+     }
    }else if(kind==='aggregate'){
      tone=213+cloud*16+stain*16+fine*39+dust*69
      height=.5+fine*.28+dust*.39
@@ -121,12 +148,12 @@ function generate(kind){
      height+=dust*.19
    }
    if(piece>=0){
-     warmth+=hues[piece]*17
+     warmth+=hues[piece]*(lime||slab?5:17)
      rough+=tiles[piece]*.062
    }
    albedo[4*i]=tone+warmth
    if(!brick){
-     albedo[4*i+1]=tone+(piece<0?0:chroma[piece]*12)
+     albedo[4*i+1]=tone+(piece<0?0:chroma[piece]*(lime||slab?4:12))
      albedo[4*i+2]=tone-warmth
    }
    // Linear packed data. Red is height, green roughness and blue cavity.
@@ -134,7 +161,9 @@ function generate(kind){
    reliefMap[4*i]=255*height
    reliefMap[4*i+1]=255*(metal?rough:Math.max(.75,Math.min(.95,rough)))
    reliefMap[4*i+2]=255*cavity
-   reliefMap[4*i+3]=albedo[4*i+3]=255
+   // A broken runoff mask, modulated by distance from the cornice in shop space.
+   reliefMap[4*i+3]=lime?255*clamp(.5+streaks[i]*.54+cloud*.8+fine*.24):255
+   albedo[4*i+3]=255
  }
  // Compare the height to its wrapped neighbourhood. Deep cuts retain
  // less ambient light, independently of hue and scene illumination.

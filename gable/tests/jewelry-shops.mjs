@@ -53,6 +53,9 @@ try{
  const page=await browser.newPage({viewport:{width:1200,height:800}})
  const errors=[]
  page.on('pageerror',error=>errors.push(error.message))
+ page.on('console',message=>{
+  if(message.type()==='error'&&message.text().includes('Shader Error'))errors.push(message.text())
+ })
  page.setDefaultTimeout(15000)
  await page.goto(new URL('../index.html#'+type.slug,import.meta.url).href)
  const houses=await page.evaluate(slug=>JSON.parse(localStorage.getItem('gable.catalogue.1')).types[slug].houses,type.slug)

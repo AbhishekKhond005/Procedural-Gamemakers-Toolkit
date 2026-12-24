@@ -134,7 +134,8 @@ export function jewelryShop(p,{root,box,slab,face,mats,doors,anchors,world}){
   cursor=r
   for(const edge of [l,r])facade('Reveal','accent',edge,head/2,-.046,.065,head,.137)
   if(o===entrance)continue
-  facade('Dado','stone',o.u,o.y/2,-.08,o.w,o.y,.22)
+  const dado=facade('Dado','stone',o.u,o.y/2,-.08,o.w,o.y,.22)
+  dado.userData.wallSpan={left:l,right:r,sill:o.y}
   facade('Sill',gold,o.u,o.y,.01,o.w+.06,.045,.14)
   facade('Head','accent',o.u,head,-.04,o.w,.06,.12)
   const sheet=face('Show window','clearGlass',[[l,o.y,front-.048],[r,o.y,front-.048],
@@ -179,7 +180,8 @@ export function jewelryShop(p,{root,box,slab,face,mats,doors,anchors,world}){
    for(let i=0;i<24;i++){
     const point=t=>[center-span/2*Math.cos(Math.PI*t/24),1.93+.57*Math.sin(Math.PI*t/24)]
     const [x,y]=point(i),[u,v]=point(i+1)
-    face('Arched spandrel','stucco',[[x,y,front+.024],[u,v,front+.024],[u,2.53,front+.024],[x,2.53,front+.024]])
+    const arch=face('Arched spandrel','stucco',[[x,y,front+.024],[u,v,front+.024],[u,2.53,front+.024],[x,2.53,front+.024]])
+    arch.userData.wallSpan={start:center-span/2,end:center+span/2,height:2.53}
     facade('Arch bead',gold,(x+u)/2,(y+v)/2,.042,Math.hypot(u-x,v-y)+.008,.048,.046).rotation.z=Math.atan2(v-y,u-x)
    }
   }

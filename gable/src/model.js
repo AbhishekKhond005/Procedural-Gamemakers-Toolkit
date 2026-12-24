@@ -1,6 +1,11 @@
 import {apartmentBuilding} from './apartments.js'
 import {tenementBuilding} from './tenements.js'
 import {jewelryShop} from './jewelry-shop.js'
+import {finishShop} from './shop-finishes.js'
+import {suburbanFinishes,suburbanDetails} from './suburban-finishes.js'
+import {houseWeathering,partEdges} from './house-weathering.js'
+import {medicalShop} from './medical-shop.js'
+import {motels as roadsideMotels} from './roadside-motels.js'
 import {station} from './station.js'
 import {constructionSite} from './construction/site.js'
 import * as T from 'three'
@@ -40,7 +45,7 @@ function walkway(p,seed,fx,start,edge,face){
  }
  return points.at(-1)
 }
-export function build(p,seed,world){
+export function build(p,seed,world,interior){
  // Apply the same privacy clearance to older snapshots without modifying saved plans.
  if(p.yard)p={...p,holes:bathroomOpenings(p)}
  const plot=new T.Group(),doors=[],mats={}
@@ -51,33 +56,43 @@ export function build(p,seed,world){
  floor:'#736e68',inside:'#55473c',path:'#b4aa99',drive:'#b2b3af',plot:'#b4ac98',line:'#eeeade',joint:'#746f66',
  leaf:'#498557',lime:'#649046',flower:'#ffe4a0',panel:'#c5beb0'}
  // Older catalogues retain their original swatches. Dull only vivid legacy paint.
- if(!p.station&&!p.apartments&&!p.site){
+ if(!p.station&&!p.apartments&&!p.site&&!p.motels){
    const wall=new T.Color(p.palette.wall),{h,s,l}=wall.getHSL({})
    colors.wall=wall.setHSL(h,Math.min(l>.54?.17:.36,s),Math.min(.48,l))
  }
  const metallic={iron:.63,zinc:.64,accent:.24,roof:.28,trim:.23,shutter:.3,panel:.33,safety:.24}
+ if(interior)colors.plaster='#e5dcc9'
+ if(p.medical)colors.plaster='#f2ece4'
+ if(p.motels)colors.plaster='#e8e2d6'
+ const weatherable=p.yard||p.apartments||p.shop||p.medical||p.motels
+ const houseFinish=p.yard?suburbanFinishes(seed):null
  for(const [key,color] of Object.entries(colors)){
    const enamel=p.station&&['accent','trim','roof','shutter','lime'].includes(key)||p.site&&['accent','roof','shutter'].includes(key)
-   const kind=p.shop&&key==='trim'?'plaster':p.shop&&key==='accent'?'metal':enamel?'metal':key==='plot'?'aggregate':key==='drive'?'cement':
+   const kind=p.motels?key==='wall'?'cement':key==='plaster'||key==='trim'?'plaster':key==='accent'||key==='shutter'?'metal':null:key==='plaster'||(p.shop||p.medical)&&key==='trim'?'plaster':(p.shop||p.medical)&&key==='accent'?'metal':enamel?'metal':key==='plot'?'aggregate':key==='drive'?'cement':
      p.apartments&&key==='trim'?'plaster':p.apartments&&key==='shutter'?'metal':null
    const options={color:paintColor(key,color,p.station||p.site),side:T.DoubleSide}
    const metalness=enamel||['zinc','iron','panel','safety'].includes(key)?metallic[key]||.2:0
-   mats[key]=key==='light'?new T.MeshBasicMaterial(options):new T.MeshStandardMaterial({
+   const tile=houseFinish?.(key)
+   mats[key]=key==='light'?new T.MeshBasicMaterial({...options,map:tile?.map??null}):new T.MeshStandardMaterial({
      ...options,roughness:key==='frost'?.52:.89,metalness,
-     ...(key==='glass'?glazing():kind?finish(kind):surface(key,seed))
+     ...(tile??(key==='glass'?glazing():kind?finish(kind):surface(key,seed)))
    })
    mats[key].name=key
    mats[key].vertexColors=['roof','wall','cedar','wood','edge','trim','shutter','accent'].includes(key)
    if(mats[key].roughnessMap)mats[key].onBeforeCompile=localCavities
  }
  if(!p.station&&!p.site){
-   mats.membrane=new T.MeshStandardMaterial({name:'membrane',side:T.DoubleSide,...finish('membrane')})
+   mats.membrane=new T.MeshStandardMaterial({name:'membrane',side:T.DoubleSide,...(houseFinish?.('membrane')??finish('membrane'))})
    mats.membrane.onBeforeCompile=localCavities
    mats.membrane.color=mats.roof.color
  }
  // Separate clear panes from the opaque glazing lit by night mode.
  mats.clearGlass=new T.MeshStandardMaterial({name:'clearGlass',color:'#a9dce8',
    side:T.DoubleSide,transparent:true,depthWrite:false,opacity:.24,roughness:.075})
+ if(houseFinish){
+   mats.clearGlass.map=houseFinish('clearGlass').map
+   mats.gold.metalness=.28
+ }
  function mesh(name,geo,key,parent=root){
    const obj=new T.Mesh(geo,mats[key]);obj.name=name;obj.castShadow=true;obj.receiveShadow=true
    parent.add(obj);return obj
@@ -110,12 +125,29 @@ export function build(p,seed,world){
  }
  const {w,d,x,parkingSide:s,garage:g,plot:[pw,pd]}=p, edge=pd/2, h=3.1
  const anchors={}
- function slab(name,k,x,z,w,d,y){
+ function slab(name,k,x,z,w,d,y,voidRect){
+   if(voidRect){
+     const [a,b,c,f]=voidRect
+     const piece=(l,t,r,v)=>{
+       if(r>l&&v>t)slab(name,k,(l+r)/2,(t+v)/2,r-l,v-t,y)
+     }
+     piece(x-w/2,z-d/2,a,z+d/2);piece(c,z-d/2,x+w/2,z+d/2)
+     piece(a,z-d/2,c,b);piece(a,f,c,z+d/2)
+     return
+   }
    const m=face(name,k,[[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],[x-w/2,y,z-d/2]])
    m.castShadow=false;return m
  }
  if(p.shop){
    const boundary=jewelryShop(p,{root,box,slab,face,mats,doors,anchors,world})
+   return complete(boundary)
+ }
+ if(p.medical){
+   const boundary=medicalShop(p,{root,box,slab,face,mats,doors,anchors,world})
+   return complete(boundary)
+ }
+ if(p.motels){
+   const boundary=roadsideMotels(p,{root,box,slab,face,mats,doors,anchors,world,seed})
    return complete(boundary)
  }
  if(p.site){
@@ -196,7 +228,10 @@ export function build(p,seed,world){
    }
    if(win){
      const bath=o.room==='bathroom'
-     part('Glazing',bath?'frost':glazing,0,h/2,0,w,h,.035)
+     if(interior){
+       const pane=face('Glazing',bath?'frost':glazing,[[u-w/2,y,0],[u+w/2,y,0],[u+w/2,y+h,0],[u-w/2,y+h,0]],frame)
+       pane.geometry.attributes.uv.set([0,0,1,0,1,1,0,1])
+     }else part('Glazing',bath?'frost':glazing,0,h/2,0,w,h,.035)
      part('Sill','trim',0,-.055,.095,w+.35,.12,.25)
      moulding('Sill apron','trim',0,-.142,.058,w+.18,.063,.1)
      windowBars(style??(bath?'bathroom':'sash'),w,h,part)
@@ -283,7 +318,11 @@ export function build(p,seed,world){
    }
    function draw(a,c,y,t){
      const finish=p.station?'stucco':p.tenements?'brick':p.apartments?(p.apartments.style===1?'brick':p.apartments.premium?'stucco':'stone'):'wall'
-     const m=face('Clapboard',finish,[[a,y,0],[c,y,0],[c,t,0],[a,t,0]],frame)
+     // Start siding inside the foundation cap instead of behind its solid base.
+     const start=interior&&y===0?.21:y
+     const m=face('Clapboard',finish,[[a,start,0],[c,start,0],[c,t,0],[a,t,0]],frame)
+     if(weatherable)m.userData.wallSpan={half:l/2,height:b.h,left:a,right:c,sill:y===0&&t<b.h?t:0}
+     if(interior)detail(face('Wall lining','plaster',[[c,y,-.003],[a,y,-.003],[a,t,-.003],[c,t,-.003]],frame))
      const uv=m.geometry.attributes.uv
      for(let j=0;j<4;j++)uv.setXY(j,uv.getX(j)+a,uv.getY(j)+y)
      if(!p.apartments&&!p.tenements&&y===0)box('Foundation',p.station?'shutter':b.base?'trim':'stone',(a+c)/2,.11,0,c-a,.22,.075,frame)
@@ -321,7 +360,7 @@ export function build(p,seed,world){
    box('Gutter lip','zinc',mid,top-.055,z+.43,len,.14,.035,frame)
    for(const end of [left,right])box('End cap','zinc',end,top-.055,z+.35,.03,.14,.19,frame)
    function pipe(y1,z1,y2,z2){
-     const tube=mesh('Downpipe',new T.CylinderGeometry(.063,.063,Math.hypot(y2-y1,z2-z1)+.045,10),'zinc',frame)
+     const tube=mesh('Downpipe',new T.CylinderGeometry(.063,.063,Math.hypot(y2-y1,z2-z1)+.045,interior?8:10,1,!!interior),'zinc',frame)
      tube.position.set(x,(y1+y2)/2,z+(z1+z2)/2)
      tube.rotation.x=Math.atan2(z2-z1,y2-y1)
    }
@@ -387,8 +426,17 @@ export function build(p,seed,world){
    const inset=u=>hip&&u===0?Math.min(r*.68,l*.6):0
    const underside=([x,y,z])=>[x,y-.095,z]
    function roofPanel(name,pts){
-     face(name,form==='flat'?'membrane':'roof',pts)
-     detail(face('Soffit','wood',pts.map(underside)))
+     if(interior&&b.name==='Main'&&p.upper&&form==='flat'){
+       // The upper floor replaces the flat roof beneath the entire storey,
+       // including the soffit which would otherwise seal the stairwell.
+       const u=p.blocks.find(v=>v.base)
+       const cut=[u.x-u.w/2,u.z-u.d/2,u.x+u.w/2,u.z+u.d/2]
+       slab(name,'membrane',b.x,b.z,b.w+2*e,b.d+2*e,y,cut)
+       slab('Soffit','wood',b.x,b.z,b.w+2*e,b.d+2*e,y-.095,cut)
+     }else{
+       face(name,form==='flat'?'membrane':'roof',pts)
+       detail(face('Soffit','wood',pts.map(underside)))
+     }
      for(let i=0;i<pts.length;i++){
        const a=pts[i],b=pts[(i+1)%pts.length]
        detail(face('Roof decking','edge',[a,b,underside(b),underside(a)]))
@@ -466,16 +514,24 @@ export function build(p,seed,world){
    root.position.z=-p.setback
    plot.add(root)
  }
+ // The interactive Gable viewer supplies this builder for both orbit and walk.
+ const stair=interior?.(p.floorPlans,{root,box,doors,slab,face})
  for(const b of p.blocks){
    const garage=b.name==='Garage',main=b.name==='Main'
    for(const side of ['front','back','left','right']){
      if(['Entry','Bay'].includes(b.name)&&side==='back')continue
      if(b.name==='Rear wing'&&side==='front')continue
      if(main&&g&&side===(s===1?'right':'left'))continue
+     if(interior&&garage&&side===(s===1?'left':'right')){
+       const depth=p.parkZ-d/2
+       wall({...b,z:d/2+depth/2,d:depth},side)
+       continue
+     }
      wall(b,side)
    }
-   slab(b.base?'Upper floor':'Floor',garage?'floor':'inside',b.x,b.z,b.w,b.d,b.base||0)
-   slab('Ceiling','light',b.x,b.z,b.w,b.d,(b.base||0)+b.h-.015)
+   slab(b.base?'Upper floor':'Floor',garage?'floor':'inside',b.x,b.z,b.w,b.d,b.base||0,b.base&&stair)
+   const ceiling=(b.base||0)+b.h-(interior?.11:.015)
+   slab('Ceiling',interior?'plaster':'light',b.x,b.z,b.w,b.d,ceiling,main&&stair)
    if(p.roofForm)profileRoof(b,main?(p.upper?'flat':p.roofForm):
      b.base?p.roofForm:garage?'cross':b.name==='Rear wing'?'shed':p.roofForm==='flat'?'flat':'cross')
    else if(!main)gable(b.x,b.z+b.d/2,h,b.w/2,b.pitch,garage?b.z-b.d/2:null)
@@ -512,7 +568,8 @@ export function build(p,seed,world){
    const roofY=p.roofForm?h+Math.max(.46,(height[p.roofForm]||0)-.22):peak+.18
    if(!p.upper){
      const top=roofY+1.17
-     box('Stack','brick',cx,(top+h-.42)/2,-1,.68,top-h+.42,.78)
+     const bottom=h-(interior?.014:.42)
+     box('Stack','brick',cx,(top+bottom)/2,-1,.68,top-bottom,.78)
      detail(box('Corbel','brick',cx,top-.2,-1,.755,.13,.86))
      box('Cap','stone',cx,top,-1,.82,.15,.91)
      for(const i of [-1,1]){
@@ -573,10 +630,12 @@ export function build(p,seed,world){
  if(g){
    const cx=p.parkX,z=-d/2
    face('Brick lining','brick',[[cx-g/2,.01,z+.09],[cx+g/2,.01,z+.09],[cx+g/2,.85,z+.09],[cx-g/2,.85,z+.09]])
-   const inner=cx-s*(g/2-.035)
-   face('Brick lining','brick',[[inner,.01,z],[inner,.01,p.parkZ],[inner,2.95,p.parkZ],[inner,2.95,z]])
-   box('Connecting door','wood',cx-s*(g/2-.08),1.04,z+2,.11,2.08,1)
-   box('Knob','gold',cx-s*(g/2-.17),1,z+2.32,.1,.1,.09)
+   if(!interior){
+     const inner=cx-s*(g/2-.035)
+     face('Brick lining','brick',[[inner,.01,z],[inner,.01,p.parkZ],[inner,2.95,p.parkZ],[inner,2.95,z]])
+     box('Connecting door','wood',cx-s*(g/2-.08),1.04,z+2,.11,2.08,1)
+     box('Knob','gold',cx-s*(g/2-.17),1,z+2.32,.1,.1,.09)
+   }
    for(const [dx,tz] of g>5?[[s*1.3,z+.8],[-s*1.34,p.parkZ-3.2]]:[[0,z+.8]]){
      box('Workbench','wood',cx+dx,.86,tz,2,.12,.85)
      for(const i of [-1,1])for(const j of [-1,1])box('Leg','edge',cx+dx+i*.83,.4,tz+j*.31,.1,.8,.1)
@@ -591,9 +650,12 @@ export function build(p,seed,world){
  function complete(fence,siteLayers){
   plot.updateMatrixWorld()
   const projected=world?null:siteLayers??projection(plot)
+  if(p.shop)finishShop(p,seed,{root:plot,mats,box})
   dressSurfaces(plot,seed)
+  if(houseFinish)suburbanDetails(plot,mats)
   const moving=[...doors,...fence.leaves]
-  const result=optimize(plot,moving)
+  const result=optimize(plot,moving,weatherable?partEdges:undefined)
+  if(weatherable)result.weathering=houseWeathering(mats,p,seed)
   return {...result,projected,anchors,mats,doors,moving,fence}
  }
 }

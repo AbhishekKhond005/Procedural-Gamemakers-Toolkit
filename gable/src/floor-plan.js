@@ -84,10 +84,9 @@ export function floorPlan(p,index=0){
 function customPlan(p,level){
  const blocks=p.blocks.filter(b=>(b.base||0)===level.base)
  const rooms=level.rooms
- const left=Math.min(...rooms.map(r=>r.rect[0]),...blocks.map(b=>b.x-b.w/2))
- const back=Math.min(...rooms.map(r=>r.rect[1]),...blocks.map(b=>b.z-b.d/2))
- const right=Math.max(...rooms.map(r=>r.rect[2]),...blocks.map(b=>b.x+b.w/2))
- const front=Math.max(...rooms.map(r=>r.rect[3]),...blocks.map(b=>b.z+b.d/2))
+ const bounds=[...rooms.map(r=>r.rect),...(level.fixtures||[]).map(f=>f.rect),...blocks.map(b=>[b.x-b.w/2,b.z-b.d/2,b.x+b.w/2,b.z+b.d/2])]
+ const left=Math.min(...bounds.map(r=>r[0])),back=Math.min(...bounds.map(r=>r[1]))
+ const right=Math.max(...bounds.map(r=>r[2])),front=Math.max(...bounds.map(r=>r[3]))
  const c=document.createElement('canvas'),ctx=c.getContext('2d')
  const w=right-left,d=front-back,scale=2000/Math.max(w+1.6,d+2.8)
  c.width=Math.ceil((w+1.6)*scale);c.height=Math.ceil((d+2.8)*scale)
@@ -114,15 +113,39 @@ function customPlan(p,level){
    ctx.fillStyle=colors[use]||paper;ctx.fill()
    ctx.lineWidth=.085;ctx.strokeStyle=ink;ctx.stroke()
  }
- for(const {rect:[a,b,u,v],kind,name} of level.fixtures||[]){
+ for(const {rect:[a,b,u,v],kind,name,arrow} of level.fixtures||[]){
    const width=u-a,depth=v-b
    box(a,b,width,depth,kind==='counter'?'#bf8867':'#fffaf0',.035)
+   if(level.walls&&kind==='stairs'){
+     // Both runs meet at the rear half landing. The arrow points along
+     // the route from the selected floor to the other one.
+     const mid=(a+u)/2,dir=level.base?-1:1
+     for(let i=0;i<8;i++)box(a,v-2+i*.25,width,.018,'#879891')
+     box(mid-.02,v-2,.04,2,ink)
+     const from=mid-dir*width/4,to=mid+dir*width/4
+     ctx.beginPath()
+     ctx.moveTo(from,v-.16);ctx.lineTo(from,b+.66)
+     ctx.lineTo(to,b+.66);ctx.lineTo(to,v-.16)
+     ctx.moveTo(to-.14,v-.41);ctx.lineTo(to,v-.16);ctx.lineTo(to+.14,v-.41)
+     ctx.lineWidth=.045;ctx.strokeStyle=ink;ctx.stroke()
+     text(name,mid,b+.32,.28,width-.24)
+     continue
+   }
    if(kind==='stairs'||kind==='shelf'){
      const across=width>depth,n=kind==='stairs'?10:4
      for(let i=1;i<n;i++){
        if(across)box(a+i*width/n,b,.025,depth,'#778c86')
        else box(a,b+i*depth/n,width,.025,'#778c86')
      }
+   }
+   if(kind==='stairs'&&arrow){
+     const [ax,az]=arrow,cx=(a+u)/2,cz=(b+v)/2,half=(az?depth:width)*.34
+     const sx=cx-ax*half,sz=cz-az*half,ex=cx+ax*half,ez=cz+az*half
+     ctx.strokeStyle=ink;ctx.lineWidth=.055;ctx.lineCap='round'
+     ctx.beginPath();ctx.moveTo(sx,sz);ctx.lineTo(ex,ez)
+     ctx.moveTo(ex-ax*.25-az*.17,ez-az*.25+ax*.17);ctx.lineTo(ex,ez)
+     ctx.lineTo(ex-ax*.25+az*.17,ez-az*.25-ax*.17);ctx.stroke();ctx.lineCap='butt'
+     if(name)box(cx-.34,cz-.21,.68,.42,'#fffaf0')
    }
    if(name){
      ctx.save();ctx.translate((a+u)/2,(b+v)/2)
@@ -131,14 +154,14 @@ function customPlan(p,level){
      ctx.restore()
    }
  }
- for(const {name,rect:[a,b,u,v],label,polygon} of rooms){
+ for(const {name,rect:[a,b,u,v],label,polygon,use} of rooms){
    const [x,z]=label||[(a+u)/2,(b+v)/2]
    const span=Math.min(x-a,u-x)*1.85
-   const dims=!polygon&&v-b>1.25&&span>1.6
+   const dims=!polygon&&v-b>1.25&&span>1.6&&(!level.walls||use!=='circulation')
    text(name,x,z-(dims?.16:0),.34,span)
    if(dims)text(metres(u-a).toFixed(1)+' × '+metres(v-b).toFixed(1)+' m',x,z+.22,.225,span,'#475f5b')
  }
- function mark({x,z,face,w,open,kind,room,motion}){
+ function mark({x,z,face,w,open,kind,room,motion,hinge=-1,swing=1}){
    ctx.save();ctx.translate(x,z)
    ctx.rotate(({front:0,left:1,back:2,right:-1})[face]*Math.PI/2)
    box(-w/2,-.068,w,.136,paper)
@@ -147,9 +170,17 @@ function customPlan(p,level){
    }else if(motion==='slide-left'||motion==='slide-right'){
      slideSymbol(ctx,w,motion,ink)
    }else if(!open){
-     box(-w/2,-w,.04,w,ink)
-     ctx.beginPath();ctx.arc(-w/2,0,w,-Math.PI/2,0)
-     ctx.strokeStyle='#607873';ctx.lineWidth=.025;ctx.stroke()
+     if(hinge===-1&&swing===1){
+       box(-w/2,-w,.04,w,ink)
+       ctx.beginPath();ctx.arc(-w/2,0,w,-Math.PI/2,0)
+       ctx.strokeStyle='#607873';ctx.lineWidth=.025;ctx.stroke()
+     }else{
+       const hx=hinge*w/2
+       if(swing===1)box(hx-.02,-w,.04,w,ink)
+       else box(hx-.02,0,.04,w,ink)
+       ctx.beginPath();ctx.arc(hx,0,w,hinge===-1?0:Math.PI,swing===1?-Math.PI/2:Math.PI/2,hinge!==swing)
+       ctx.strokeStyle='#607873';ctx.lineWidth=.025;ctx.stroke()
+     }
    }
    ctx.restore()
  }
